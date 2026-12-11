@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Enable Num Lock
+Exec=/usr/bin/numlockx on
+Terminal=false
+X-GNOME-Autostart-enabled=true

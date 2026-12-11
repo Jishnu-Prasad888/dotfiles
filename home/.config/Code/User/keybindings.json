@@ -1,0 +1,13 @@
+[
+  // Move line up/down
+  { "key": "alt+up",         "command": "editor.action.moveLinesUpAction",   "when": "editorTextFocus && !editorReadonly" },
+  { "key": "alt+down",       "command": "editor.action.moveLinesDownAction", "when": "editorTextFocus && !editorReadonly" },
+  // Duplicate line up/down
+  { "key": "shift+alt+up",   "command": "editor.action.copyLinesUpAction",   "when": "editorTextFocus && !editorReadonly" },
+  { "key": "shift+alt+down", "command": "editor.action.copyLinesDownAction", "when": "editorTextFocus && !editorReadonly" },
+  { "key": "shift+alt+up",   "command": "-editor.action.insertCursorAbove" },
+  { "key": "shift+alt+down", "command": "-editor.action.insertCursorBelow" },
+  // Multi-cursor above/below
+  { "key": "ctrl+shift+up",   "command": "editor.action.insertCursorAbove", "when": "editorTextFocus" },
+  { "key": "ctrl+shift+down", "command": "editor.action.insertCursorBelow", "when": "editorTextFocus" }
+]

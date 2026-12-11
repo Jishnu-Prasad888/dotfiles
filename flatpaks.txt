@@ -1,0 +1,13 @@
+com.github.vkohaupt.vokoscreenNG
+com.spotify.Client
+dev.edfloreshz.Calculator
+io.github.cosmic_utils.sysinfo-applet
+io.github.marcelogomes90.cosmic-ext-applet-clip-keep
+it.mijorus.smile
+md.obsidian.Obsidian
+net.waterfox.waterfox
+org.flameshot.Flameshot
+org.inkscape.Inkscape
+org.kde.kdenlive
+org.telegram.desktop
+org.videolan.VLC
