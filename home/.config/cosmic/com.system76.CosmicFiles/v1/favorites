@@ -1,0 +1,14 @@
+[
+    Home,
+    Documents,
+    Downloads,
+    Music,
+    Pictures,
+    Videos,
+    Path("/mnt/NewVolume/obsidian vault/Just-Stuff"),
+    Path("/mnt/NewVolume/obsidian vault/NITK Academic"),
+    Path("/mnt/NewVolume/tempo"),
+    Path("/mnt/NewVolume/projects"),
+    Path("/home/jishnu/Desktop"),
+    Path("/mnt/NewVolume/projects/Resume-CV"),
+]

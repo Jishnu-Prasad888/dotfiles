@@ -1,0 +1,21 @@
+[Default Applications]
+x-scheme-handler/claude=com.anthropic.Claude.desktop
+x-scheme-handler/claude-cli=claude-code-url-handler.desktop
+x-scheme-handler/mailto=userapp-Thunderbird-DNYBW3.desktop
+message/rfc822=userapp-Thunderbird-DNYBW3.desktop
+x-scheme-handler/mid=userapp-Thunderbird-DNYBW3.desktop
+x-scheme-handler/webcal=userapp-Thunderbird-NICCW3.desktop
+text/calendar=userapp-Thunderbird-NICCW3.desktop
+application/x-extension-ics=userapp-Thunderbird-NICCW3.desktop
+x-scheme-handler/webcals=userapp-Thunderbird-NICCW3.desktop
+text/html=com.brave.Browser.desktop
+x-scheme-handler/net.thunderbird=userapp-Thunderbird-F9YUY3.desktop
+text/markdown=Ink.desktop
+text/x-markdown=Ink.desktop
+
+[Added Associations]
+x-scheme-handler/mailto=userapp-Thunderbird-DNYBW3.desktop;
+x-scheme-handler/mid=userapp-Thunderbird-DNYBW3.desktop;
+x-scheme-handler/webcal=userapp-Thunderbird-NICCW3.desktop;
+x-scheme-handler/webcals=userapp-Thunderbird-NICCW3.desktop;
+x-scheme-handler/net.thunderbird=userapp-Thunderbird-F9YUY3.desktop;

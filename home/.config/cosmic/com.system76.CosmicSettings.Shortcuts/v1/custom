@@ -1,0 +1,88 @@
+{
+    (
+        modifiers: [
+            Super,
+            Ctrl,
+        ],
+        key: "Right",
+        description: Some("Move window to right display"),
+    ): MoveToOutput(Right),
+    (
+        modifiers: [
+            Super,
+        ],
+        key: "period",
+    ): Spawn("flatpak run it.mijorus.smile"),
+    (
+        modifiers: [
+            Super,
+        ],
+        key: "e",
+    ): System(HomeFolder),
+    (
+        modifiers: [
+            Super,
+        ],
+        key: "i",
+        description: Some("Ink"),
+    ): Spawn("ink"),
+    (
+        modifiers: [
+            Super,
+        ],
+        key: "v",
+    ): Spawn("flatpak run io.github.marcelogomes90.cosmic-ext-applet-clip-keep --toggle"),
+    (
+        modifiers: [
+            Super,
+            Shift,
+        ],
+        key: "t",
+        description: Some("warp"),
+    ): Spawn("warp"),
+    (
+        modifiers: [
+            Super,
+            Ctrl,
+        ],
+        key: "s",
+        description: Some("sublime text"),
+    ): Spawn("subl"),
+    (
+        modifiers: [
+            Super,
+            Ctrl,
+        ],
+        key: "Left",
+        description: Some("Move window to left display"),
+    ): MoveToOutput(Left),
+    (
+        modifiers: [
+            Super,
+        ],
+        key: "space",
+        description: Some("look"),
+    ): Spawn("gdbus call --session --dest com.look.Desktop --object-path /com/look/Desktop --method com.look.Desktop.Toggle"),
+    (
+        modifiers: [
+            Super,
+            Shift,
+        ],
+        key: "s",
+        description: Some("Flameshot"),
+    ): Spawn("flatpak run org.flameshot.Flameshot gui"),
+    (
+        modifiers: [
+            Super,
+        ],
+        key: "h",
+        description: Some("Herdr"),
+    ): Spawn("/home/jishnu/.local/bin/cosmic-focus herdr-app /home/jishnu/.local/bin/herdr-app"),
+    (
+        modifiers: [
+            Super,
+        ],
+        key: "o",
+        description: Some("Obsidian"),
+    ): Spawn("flatpak run md.obsidian.Obsidian"),
+}

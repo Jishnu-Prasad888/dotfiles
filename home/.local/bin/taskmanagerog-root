@@ -1,0 +1,11 @@
+#!/bin/bash
+
+APP="$HOME/.local/opt/taskmanagerog/TaskManagerOG.AppImage"
+
+exec pkexec env \
+    DISPLAY="$DISPLAY" \
+    XAUTHORITY="${XAUTHORITY:-}" \
+    WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-}" \
+    XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+    DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-}" \
+    "$APP"

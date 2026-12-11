@@ -1,0 +1,62 @@
+{
+  // Layout
+  "workbench.sideBar.location": "right",
+  "workbench.iconTheme": "material-icon-theme",
+
+  // Editor
+  "editor.fontFamily": "'JetBrainsMono Nerd Font', 'Droid Sans Mono', monospace",
+  "editor.fontLigatures": true,
+  "editor.formatOnSave": true,
+  "editor.bracketPairColorization.enabled": true,
+  "editor.guides.bracketPairs": "active",
+  "editor.linkedEditing": true,
+  "editor.stickyScroll.enabled": true,
+  "terminal.integrated.fontFamily": "'JetBrainsMono Nerd Font'",
+  "files.trimTrailingWhitespace": true,
+  "files.insertFinalNewline": true,
+
+  // Formatters per language
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "[python]": {
+    "editor.defaultFormatter": "charliermarsh.ruff",
+    "editor.codeActionsOnSave": { "source.organizeImports": "explicit" },
+  },
+  "[go]": { "editor.defaultFormatter": "golang.go" },
+  "[rust]": { "editor.defaultFormatter": "rust-lang.rust-analyzer" },
+  "[toml]": { "editor.defaultFormatter": "tamasfe.even-better-toml" },
+
+  // Tailwind: class suggestions inside strings too
+  "editor.quickSuggestions": { "strings": "on" },
+
+  // Go
+  "go.toolsManagement.autoUpdate": true,
+
+  // Rust
+  "rust-analyzer.check.command": "clippy",
+  "workbench.secondarySideBar.defaultVisibility": "hidden",
+  "claudeCode.hideOnboarding": true,
+  "workbench.startupEditor": "none",
+  "redhat.telemetry.enabled": false,
+  "editor.mouseWheelZoom": true,
+  "workbench.colorTheme": "Forest Night - Ethereal",
+  "idf.hasWalkthroughBeenShown": true,
+  "idf.eimExecutableArgs": ["gui", "--idf-features ide"],
+  "zig.zls.enabled": "on",
+  "git.openRepositoryInParentFolders": "never",
+  "git.enableSmartCommit": true,
+  "extensions.ignoreRecommendations": true,
+
+  "code-runner.executorMap": {
+    "zig": "cd \"$workspaceRoot\" && zig build run",
+  },
+  "code-runner.runInTerminal": true,
+  "git.confirmSync": false,
+  "terminal.integrated.commandsToSkipShell": [
+    "kilo-code.new.agentManagerOpen",
+    "kilo-code.new.agentManager.showTerminal",
+    "kilo-code.new.agentManager.previousTerminal",
+    "kilo-code.new.agentManager.nextTerminal",
+  ],
+  "kilo-code.new.agentWorkStyle": "skipped",
+  "explorer.confirmDelete": false,
+}

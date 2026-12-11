@@ -1,0 +1,4 @@
+$include /etc/inputrc
+# Ctrl+Backspace deletes previous word, Ctrl+Delete deletes next word
+"\C-h": backward-kill-word
+"\e[3;5~": kill-word

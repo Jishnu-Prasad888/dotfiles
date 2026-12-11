@@ -1,0 +1,37 @@
+[
+    (
+        expression: "√2",
+        outcome: "1.414213562",
+        decimal_comma: false,
+    ),
+    (
+        expression: "1.414213562*2",
+        outcome: "2.828427124",
+        decimal_comma: false,
+    ),
+    (
+        expression: "577/600",
+        outcome: "0.961666667",
+        decimal_comma: false,
+    ),
+    (
+        expression: "3.5/3",
+        outcome: "1.166666667",
+        decimal_comma: false,
+    ),
+    (
+        expression: "65/16",
+        outcome: "4.0625",
+        decimal_comma: false,
+    ),
+    (
+        expression: "0.0625*16",
+        outcome: "1",
+        decimal_comma: false,
+    ),
+    (
+        expression: "8+8+4",
+        outcome: "20",
+        decimal_comma: false,
+    ),
+]

@@ -1,0 +1,12 @@
+{
+  "prefs": {
+    "MCPExecutionPath": "\"/home/jishnu/.bun/bin:/home/jishnu/.nvm/versions/node/v22.23.3/bin:/home/jishnu/.cargo/bin:/home/jishnu/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin\"",
+    "ExperimentId": "1ba207fd-6757-4923-92ca-9b0545cba78c",
+    "AIRequestQuotaInfoSetting": "{\"cycle_history\":[]}",
+    "AutosuggestionAcceptedCount": "1",
+    "WelcomeTipsFeaturesUsed": "[{\"Hint\":\"CreateBlock\"}]",
+    "HasCompletedHOAOnboarding": "true",
+    "SettingsFileMigrationComplete": "true",
+    "HasCompletedOnboarding": "true"
+  }
+}
