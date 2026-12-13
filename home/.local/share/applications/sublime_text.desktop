@@ -1,0 +1,23 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Sublime Text
+GenericName=Text Editor
+Comment=Sophisticated text editor for code, markup and prose
+Exec=/home/jishnu/.local/opt/sublime_text/sublime_text %F
+Terminal=false
+MimeType=text/plain;
+Icon=/home/jishnu/.local/opt/sublime_text/Icon/256x256/sublime-text.png
+Categories=TextEditor;Development;
+StartupNotify=true
+Actions=new-window;new-file;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=/home/jishnu/.local/opt/sublime_text/sublime_text --launch-or-new-window
+OnlyShowIn=Unity;
+
+[Desktop Action new-file]
+Name=New File
+Exec=/home/jishnu/.local/opt/sublime_text/sublime_text --command new_file
+OnlyShowIn=Unity;

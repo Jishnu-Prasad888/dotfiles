@@ -85,4 +85,10 @@
         key: "o",
         description: Some("Obsidian"),
     ): Spawn("flatpak run md.obsidian.Obsidian"),
+    (
+        modifiers: [
+            Ctrl,
+        ],
+        description: Some("Find pointer (double-tap Ctrl)"),
+    ): Spawn("/home/jishnu/.local/bin/cursor-ring"),
 }
