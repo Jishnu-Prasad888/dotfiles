@@ -59,4 +59,5 @@
   ],
   "kilo-code.new.agentWorkStyle": "skipped",
   "explorer.confirmDelete": false,
+  "security.workspace.trust.untrustedFiles": "open",
 }

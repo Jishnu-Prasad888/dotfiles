@@ -142,3 +142,4 @@ export PATH="$BUN_INSTALL/bin:$PATH"
 
 # Disable "!" history expansion (breaks commit messages like "refactor!: ...")
 setopt NO_BANG_HIST
+export PATH="$HOME/.local/go/bin:$HOME/go/bin:$PATH"

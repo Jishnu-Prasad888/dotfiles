@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Setu tray
+Comment=Tray icon to start, stop and monitor Setu
+Exec=/home/jishnu/.local/bin/setu-tray
+Icon=video-display
+Terminal=false
+X-GNOME-Autostart-enabled=true

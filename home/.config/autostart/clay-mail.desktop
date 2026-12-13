@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Clay Mail
+Exec=/usr/local/bin/clay-mail --background
+X-GNOME-Autostart-enabled=true
+Hidden=false
+NoDisplay=false
+Terminal=false

@@ -18,14 +18,31 @@ paths=(
   .config/sublime-text/Packages/User
   .config/warp-terminal/settings.toml .config/warp-terminal/user_preferences.json
   .config/btop/btop.conf .config/btop/themes .config/htop/htoprc
+  .config/nvim
   # Claude Code
   .claude/CLAUDE.md .claude/settings.json
-  # own scripts
+  # own scripts and tools (source only; README says how to build them)
   .local/bin/taskmanagerog-root
+  .local/share/cursor-ring/{cursor-ring.c,Makefile,wlr-layer-shell-unstable-v1.xml}
+  .local/src/cosmic-focus/{Cargo.toml,Cargo.lock,.gitignore,src}
+  # launchers for manually installed apps
+  .local/share/applications/{taskmanagerog,herdr-app,sublime_text}.desktop
 )
 
+# Saved COSMIC themes: only the parts their restore.sh scripts read. The rest of
+# each snapshot is unrelated settings and file-manager bookmarks.
+cd "$HOME"
+shopt -s nullglob
+for t in .theme-backups/*/; do
+  paths+=("$t"restore.sh "$t"gtk-4.0 "$t"gtk-3.0/gtk.css)
+  for c in "$t"cosmic/com.system76.Cosmic{Theme.*,Term,Panel.Dock}; do paths+=("$c"); done
+done
+paths+=(.theme-backups/restore-*.sh)
+shopt -u nullglob
+cd "$OLDPWD"
+
 for p in "${paths[@]}"; do
-  if [ -e "$HOME/$p" ]; then
+  if [ -e "$HOME/$p" ] || [ -L "$HOME/$p" ]; then
     mkdir -p "$DEST/$(dirname "$p")"
     cp -a "$HOME/$p" "$DEST/$p"
   else

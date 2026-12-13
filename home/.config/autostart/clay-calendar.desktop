@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Clay Calendar
+Exec=/usr/local/bin/clay-calendar --background
+X-GNOME-Autostart-enabled=true
+Hidden=false
+NoDisplay=false
+Terminal=false

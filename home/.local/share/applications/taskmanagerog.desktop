@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=TaskManagerOG (Root)
+GenericName=System Monitor
+Comment=System task manager with root privileges
+Exec=/home/jishnu/.local/bin/taskmanagerog-root
+Terminal=false
+Categories=System;Monitor;
+Keywords=task;manager;process;system;monitor;cpu;memory;
+StartupNotify=true
