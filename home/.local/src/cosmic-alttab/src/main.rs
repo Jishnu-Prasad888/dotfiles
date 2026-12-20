@@ -114,6 +114,8 @@ enum Message {
     Layer(LayerEvent, window::Id),
     Next,
     Previous,
+    Up,
+    Down,
     Pick(usize),
     CloseWindow(Handle),
     Confirm,
@@ -128,6 +130,21 @@ fn grid(count: usize) -> (f32, f32, usize) {
         11..=18 => (232.0, 145.0, 6),
         _ => (176.0, 110.0, 8),
     }
+}
+
+/// The tile above or below tile `i`, going round at the top and bottom. Rows are centred,
+/// so in a shorter last row this is the nearest tile on screen, not the same column.
+fn vertical(i: usize, count: usize, per_row: usize, down: bool) -> usize {
+    let rows = count.div_ceil(per_row);
+    if rows < 2 {
+        return i;
+    }
+    let len = |row: usize| per_row.min(count - row * per_row);
+    let (row, column) = (i / per_row, i % per_row);
+    let target = (row + if down { 1 } else { rows - 1 }) % rows;
+    // Twice the distance from the row's left end to the same spot in the target row.
+    let spot = (2 * column + len(target)).saturating_sub(len(row));
+    target * per_row + (spot / 2).min(len(target) - 1)
 }
 
 impl App {
@@ -440,6 +457,11 @@ impl cosmic::Application for App {
             Message::Next if self.open => return self.step(true),
             Message::Previous if self.open => return self.step(false),
             Message::Next | Message::Previous => {}
+            Message::Up | Message::Down => {
+                let count = self.shown.len();
+                let down = matches!(message, Message::Down);
+                self.focused = vertical(self.focused, count, grid(count).2, down);
+            }
             Message::Pick(i) => {
                 self.focused = i;
                 return self.confirm();
@@ -530,8 +552,10 @@ impl cosmic::Application for App {
                     | keyboard::Event::ModifiersChanged(modifiers),
                 ) if switch_key_released(modifiers) => Some(Message::AltReleased),
                 Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) => match key {
-                    Key::Named(Named::ArrowLeft | Named::ArrowUp) => Some(Message::Previous),
-                    Key::Named(Named::ArrowRight | Named::ArrowDown) => Some(Message::Next),
+                    Key::Named(Named::ArrowLeft) => Some(Message::Previous),
+                    Key::Named(Named::ArrowRight) => Some(Message::Next),
+                    Key::Named(Named::ArrowUp) => Some(Message::Up),
+                    Key::Named(Named::ArrowDown) => Some(Message::Down),
                     Key::Named(Named::Enter) => Some(Message::Confirm),
                     Key::Named(Named::Escape) => Some(Message::Cancel),
                     _ => None,
@@ -560,4 +584,44 @@ fn main() -> cosmic::iced::Result {
             .exit_on_close(false),
         Args::parse(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::vertical;
+
+    #[test]
+    fn full_rows_keep_the_column() {
+        assert_eq!(vertical(1, 12, 6, true), 7);
+        assert_eq!(vertical(7, 12, 6, false), 1);
+        assert_eq!(vertical(8, 18, 6, true), 14);
+    }
+
+    #[test]
+    fn short_centred_rows_go_to_the_nearest_tile() {
+        // 16 tiles: 6, 6 and 4, so the last row starts one column further in.
+        assert_eq!(vertical(6, 16, 6, true), 12);
+        assert_eq!(vertical(7, 16, 6, true), 12);
+        assert_eq!(vertical(8, 16, 6, true), 13);
+        assert_eq!(vertical(11, 16, 6, true), 15);
+        assert_eq!(vertical(12, 16, 6, false), 7);
+        assert_eq!(vertical(15, 16, 6, false), 10);
+    }
+
+    #[test]
+    fn goes_round_and_stays_in_range() {
+        assert_eq!(vertical(1, 12, 6, false), 7);
+        assert_eq!(vertical(7, 12, 6, true), 1);
+        assert_eq!(vertical(2, 4, 5, true), 2);
+        assert_eq!(vertical(0, 0, 5, true), 0);
+        for count in 1..60 {
+            for per_row in 1..9 {
+                for i in 0..count {
+                    for down in [true, false] {
+                        assert!(vertical(i, count, per_row, down) < count);
+                    }
+                }
+            }
+        }
+    }
 }

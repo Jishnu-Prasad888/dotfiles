@@ -11,7 +11,7 @@ An Alt+Tab switcher for the [COSMIC desktop](https://system76.com/cosmic) that s
 | --- | --- |
 | Alt+Tab, Super+Tab | Next window |
 | Add Shift | Previous window |
-| Arrow keys | Move |
+| Arrow keys | Move left, right, up or down between the pictures |
 | Enter, or let go of Alt/Super | Switch |
 | Esc | Cancel |
 
