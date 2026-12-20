@@ -27,8 +27,28 @@ Personal config for Pop!_OS 24.04 (COSMIC, zsh + oh-my-zsh + p10k).
   | Super+Shift+T | Warp |
   | Super+Ctrl+Left / Right | Move window to the left / right display |
 
-- **Panel and dock**: own layout, plus the sysinfo and clip-keep applets (both in `flatpaks.txt`).
+- **Panel**: own layout, plus the sysinfo and clip-keep applets (both in `flatpaks.txt`).
+- **Dock** (`com.system76.CosmicPanel.Dock/v1`): a small translucent bar with rounded corners, floating above the bottom edge. It holds the launcher, the app list and minimized windows; Workspaces and App Library are only in the top panel. It hides when a window overlaps it and comes back when the pointer touches the bottom edge. The main settings, one file each:
+
+  | File | Value | Effect |
+  | --- | --- | --- |
+  | `size` | `M` | 40px icons |
+  | `opacity` | `0.65` | Translucent background |
+  | `border_radius_override` | `Some(18)` | Rounded corners |
+  | `border_width` | `1.0` | Thin outline |
+  | `margin` | `8` | Gap below the dock |
+  | `padding_override`, `spacing` | `Some(4)`, `4` | Room around and between icons |
+  | `autohide` | `OnOverlap` | `Never` keeps it visible, `Always` hides it on an empty desktop too |
+  | `exclusive_zone` | `false` | Set to `true` with `autohide` `Never` so windows stop above the dock |
+  | `autohide_behavior` | `unhide_delay: 20`, `wait_time: 500` | Milliseconds before it shows and hides; raise `unhide_delay` if it pops up by accident |
+
+  Changes apply as soon as a file is saved. cosmic-panel 1.11 reads `border_radius_override` and `padding_override`; the older `border_radius` and `padding` files are leftovers.
 - **Themes**: the current one is in `home/.config/cosmic`. Saved ones are in `home/.theme-backups`; switch with `~/.theme-backups/restore-{original,teal,pink,light-pink,soft-dark-pink}.sh`.
+  These also bring back the old dock saved with each theme. To get the current dock back, run this from the repo:
+
+  ```sh
+  cp -a home/.config/cosmic/com.system76.CosmicPanel.Dock ~/.config/cosmic/
+  ```
 
 ## Update the backup
 
