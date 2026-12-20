@@ -91,4 +91,36 @@
         ],
         description: Some("Find pointer (double-tap Ctrl)"),
     ): Spawn("/home/jishnu/.local/bin/cursor-ring"),
+    (
+        modifiers: [
+            Super,
+            Alt,
+        ],
+        key: "Left",
+        description: Some("Nudge window left"),
+    ): Spawn("/home/jishnu/.local/bin/cosmic-nudge left"),
+    (
+        modifiers: [
+            Super,
+            Alt,
+        ],
+        key: "Right",
+        description: Some("Nudge window right"),
+    ): Spawn("/home/jishnu/.local/bin/cosmic-nudge right"),
+    (
+        modifiers: [
+            Super,
+            Alt,
+        ],
+        key: "Up",
+        description: Some("Nudge window up"),
+    ): Spawn("/home/jishnu/.local/bin/cosmic-nudge up"),
+    (
+        modifiers: [
+            Super,
+            Alt,
+        ],
+        key: "Down",
+        description: Some("Nudge window down"),
+    ): Spawn("/home/jishnu/.local/bin/cosmic-nudge down"),
 }

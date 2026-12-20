@@ -1,0 +1,414 @@
+//! cosmic-nudge left|right|up|down [pixels]
+//!
+//! Moves the focused floating window a small step on COSMIC. The compositor has no
+//! request for that, so a virtual mouse does a tiny Super+drag. The first call starts
+//! a background process that keeps the virtual mouse ready for the next ones.
+
+mod uinput;
+
+use cosmic_protocols::toplevel_info::v1::client::{
+    zcosmic_toplevel_handle_v1::{self, State as WindowState, ZcosmicToplevelHandleV1},
+    zcosmic_toplevel_info_v1::ZcosmicToplevelInfoV1,
+};
+use std::error::Error;
+use std::io::{ErrorKind, Read, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::process::CommandExt;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+use wayland_client::{
+    Connection, Dispatch, Proxy, QueueHandle, event_created_child,
+    globals::{GlobalListContents, registry_queue_init},
+    protocol::{wl_output::WlOutput, wl_registry},
+};
+use wayland_protocols::ext::foreign_toplevel_list::v1::client::{
+    ext_foreign_toplevel_handle_v1::{self, ExtForeignToplevelHandleV1},
+    ext_foreign_toplevel_list_v1::{self, ExtForeignToplevelListV1},
+};
+use wayland_protocols::xdg::xdg_output::zv1::client::{
+    zxdg_output_manager_v1::ZxdgOutputManagerV1,
+    zxdg_output_v1::{self, ZxdgOutputV1},
+};
+
+const STEP: i32 = 40;
+/// Dragging closer than this to a screen edge would make COSMIC snap the window.
+const EDGE: i32 = 48;
+/// Most height that panels take up.
+const PANELS: i32 = 120;
+/// Presses that waited longer than this are dropped instead of moving the window late.
+const STALE: Duration = Duration::from_millis(250);
+
+struct Window {
+    ext: ExtForeignToplevelHandleV1,
+    cosmic: ZcosmicToplevelHandleV1,
+    states: Vec<u32>,
+    /// Display, x, y, width, height; relative to the display.
+    place: Option<(WlOutput, i32, i32, i32, i32)>,
+}
+
+struct State {
+    info: ZcosmicToplevelInfoV1,
+    windows: Vec<Window>,
+    displays: Vec<(u32, WlOutput, ZxdgOutputV1, (i32, i32))>,
+    outputs: ZxdgOutputManagerV1,
+}
+
+impl State {
+    fn add_display(&mut self, name: u32, registry: &wl_registry::WlRegistry, qh: &QueueHandle<Self>) {
+        let output: WlOutput = registry.bind(name, 1, qh, ());
+        let xdg = self.outputs.get_xdg_output(&output, qh, ());
+        self.displays.push((name, output, xdg, (0, 0)));
+    }
+}
+
+impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
+    fn event(
+        s: &mut Self,
+        registry: &wl_registry::WlRegistry,
+        event: wl_registry::Event,
+        _: &GlobalListContents,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+    ) {
+        match event {
+            wl_registry::Event::Global { name, interface, .. }
+                if interface == WlOutput::interface().name =>
+            {
+                s.add_display(name, registry, qh);
+            }
+            wl_registry::Event::GlobalRemove { name } => s.displays.retain(|d| {
+                if d.0 == name {
+                    d.2.destroy();
+                }
+                d.0 != name
+            }),
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<ZxdgOutputV1, ()> for State {
+    fn event(
+        s: &mut Self,
+        xdg: &ZxdgOutputV1,
+        event: zxdg_output_v1::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let zxdg_output_v1::Event::LogicalSize { width, height } = event
+            && let Some(display) = s.displays.iter_mut().find(|d| d.2 == *xdg)
+        {
+            display.3 = (width, height);
+        }
+    }
+}
+
+impl Dispatch<ExtForeignToplevelListV1, ()> for State {
+    fn event(
+        s: &mut Self,
+        _: &ExtForeignToplevelListV1,
+        event: ext_foreign_toplevel_list_v1::Event,
+        (): &(),
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+    ) {
+        if let ext_foreign_toplevel_list_v1::Event::Toplevel { toplevel } = event {
+            let cosmic = s.info.get_cosmic_toplevel(&toplevel, qh, ());
+            s.windows.push(Window {
+                ext: toplevel,
+                cosmic,
+                states: Vec::new(),
+                place: None,
+            });
+        }
+    }
+    event_created_child!(State, ExtForeignToplevelListV1, [
+        ext_foreign_toplevel_list_v1::EVT_TOPLEVEL_OPCODE => (ExtForeignToplevelHandleV1, ()),
+    ]);
+}
+
+impl Dispatch<ExtForeignToplevelHandleV1, ()> for State {
+    fn event(
+        s: &mut Self,
+        handle: &ExtForeignToplevelHandleV1,
+        event: ext_foreign_toplevel_handle_v1::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let ext_foreign_toplevel_handle_v1::Event::Closed = event {
+            s.windows.retain(|w| {
+                if w.ext == *handle {
+                    w.cosmic.destroy();
+                    w.ext.destroy();
+                }
+                w.ext != *handle
+            });
+        }
+    }
+}
+
+impl Dispatch<ZcosmicToplevelHandleV1, ()> for State {
+    fn event(
+        s: &mut Self,
+        handle: &ZcosmicToplevelHandleV1,
+        event: zcosmic_toplevel_handle_v1::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let Some(window) = s.windows.iter_mut().find(|w| w.cosmic == *handle) else {
+            return;
+        };
+        match event {
+            zcosmic_toplevel_handle_v1::Event::State { state } => {
+                window.states = state
+                    .chunks_exact(4)
+                    .map(|b| u32::from_ne_bytes([b[0], b[1], b[2], b[3]]))
+                    .collect();
+            }
+            zcosmic_toplevel_handle_v1::Event::Geometry {
+                output,
+                x,
+                y,
+                width,
+                height,
+            } => window.place = Some((output, x, y, width, height)),
+            _ => {}
+        }
+    }
+}
+
+macro_rules! ignore {
+    ($($t:ty),*) => {$(
+        impl Dispatch<$t, ()> for State {
+            fn event(_: &mut Self, _: &$t, _: <$t as Proxy>::Event, (): &(), _: &Connection, _: &QueueHandle<Self>) {}
+        }
+    )*};
+}
+ignore!(ZcosmicToplevelInfoV1, ZxdgOutputManagerV1, WlOutput);
+
+/// Where to grab a window that spans `start..start + len` on a display `size` long, and
+/// where to drop it, keeping both on the window and away from the screen edges.
+fn grab(start: i32, len: i32, size: i32, by: i32) -> Option<(i32, i32)> {
+    let low = start.max(EDGE).max(EDGE - by);
+    let high = (start + len - 1).min(size - EDGE).min(size - EDGE - by);
+    (low <= high).then(|| {
+        let from = (start + len / 2).clamp(low, high);
+        (from, from + by)
+    })
+}
+
+/// Whether a window covers the whole display, apart from panels. COSMIC does not mark
+/// all of those as maximized, and dragging one would shrink it.
+fn fills(width: i32, height: i32, display: (i32, i32)) -> bool {
+    width >= display.0 - 8 && height >= display.1 - PANELS
+}
+
+fn nudge(state: &mut State, input: &mut uinput::Input, dx: i32, dy: i32) -> std::io::Result<()> {
+    let has = |w: &Window, s: WindowState| w.states.contains(&(s as u32));
+    let Some(window) = state.windows.iter_mut().find(|w| has(w, WindowState::Activated)) else {
+        return Ok(());
+    };
+    if has(window, WindowState::Maximized)
+        || has(window, WindowState::Fullscreen)
+        || has(window, WindowState::Minimized)
+    {
+        return Ok(());
+    }
+    let Some((output, x, y, width, height)) = &mut window.place else {
+        return Ok(());
+    };
+    let Some(&(.., size)) = state.displays.iter().find(|d| d.1 == *output) else {
+        return Ok(());
+    };
+    if fills(*width, *height, size) {
+        return Ok(());
+    }
+    let (Some((from_x, to_x)), Some((from_y, to_y))) =
+        (grab(*x, *width, size.0, dx), grab(*y, *height, size.1, dy))
+    else {
+        return Ok(());
+    };
+
+    // Holding our own Super makes this a window drag and never a click in the app,
+    // even if the real key has been let go meanwhile.
+    input.super_key(true)?;
+    input.point((from_x, from_y), size)?;
+    sleep(Duration::from_millis(8));
+    input.button(true)?;
+    sleep(Duration::from_millis(16));
+    let moved = input.point((to_x, to_y), size);
+    sleep(Duration::from_millis(16));
+    input.button(false)?;
+    sleep(Duration::from_millis(4));
+    input.super_key(false)?;
+    // COSMIC reports new positions with a delay; quick presses need them sooner.
+    *x += dx;
+    *y += dy;
+    moved
+}
+
+fn serve(listener: &UnixListener) -> Result<(), Box<dyn Error>> {
+    let conn = Connection::connect_to_env()?;
+    let (globals, mut queue) = registry_queue_init::<State>(&conn)?;
+    let qh = queue.handle();
+    let mut state = State {
+        info: globals.bind(&qh, 2..=3, ())?,
+        outputs: globals.bind(&qh, 1..=3, ())?,
+        windows: Vec::new(),
+        displays: Vec::new(),
+    };
+    for global in globals.contents().clone_list() {
+        if global.interface == WlOutput::interface().name {
+            state.add_display(global.name, globals.registry(), &qh);
+        }
+    }
+    let _list: ExtForeignToplevelListV1 = globals.bind(&qh, 1..=1, ())?;
+    let mut input = uinput::Input::new()?;
+    // COSMIC needs a moment to pick up new input devices.
+    sleep(Duration::from_millis(400));
+    queue.roundtrip(&mut state)?;
+
+    // Read Wayland events as they come, so that they never pile up between presses.
+    let (tx, rx) = std::sync::mpsc::channel();
+    let listener = listener.try_clone()?;
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let mut buf = [0; 8];
+            let mut stream = stream;
+            let _ = stream.set_read_timeout(Some(Duration::from_millis(100)));
+            if stream.read_exact(&mut buf).is_ok() {
+                let dx = i32::from_ne_bytes([buf[0], buf[1], buf[2], buf[3]]);
+                let dy = i32::from_ne_bytes([buf[4], buf[5], buf[6], buf[7]]);
+                if tx.send((Instant::now(), dx, dy)).is_err() {
+                    return;
+                }
+            }
+        }
+    });
+    loop {
+        match rx.recv_timeout(Duration::from_secs(2)) {
+            Ok((at, dx, dy)) => {
+                queue.roundtrip(&mut state)?;
+                queue.roundtrip(&mut state)?;
+                if at.elapsed() < STALE {
+                    nudge(&mut state, &mut input, dx, dy)?;
+                }
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                queue.roundtrip(&mut state)?;
+            }
+            Err(err) => return Err(err.into()),
+        }
+    }
+}
+
+fn socket() -> std::io::Result<PathBuf> {
+    // Only this user can reach the runtime folder.
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .map(|dir| PathBuf::from(dir).join("cosmic-nudge.sock"))
+        .ok_or_else(|| std::io::Error::other("XDG_RUNTIME_DIR is not set"))
+}
+
+fn daemon() -> Result<(), Box<dyn Error>> {
+    let path = socket()?;
+    if UnixStream::connect(&path).is_ok() {
+        return Ok(()); // already running
+    }
+    let _ = std::fs::remove_file(&path);
+    let listener = UnixListener::bind(&path)?;
+    let result = serve(&listener);
+    let _ = std::fs::remove_file(&path);
+    result
+}
+
+fn send(dx: i32, dy: i32) -> std::io::Result<()> {
+    let mut message = [0; 8];
+    message[..4].copy_from_slice(&dx.to_ne_bytes());
+    message[4..].copy_from_slice(&dy.to_ne_bytes());
+    let path = socket()?;
+    let mut started = false;
+    for _ in 0..50 {
+        match UnixStream::connect(&path) {
+            Ok(mut stream) => return stream.write_all(&message),
+            Err(err) if started && err.kind() == ErrorKind::PermissionDenied => return Err(err),
+            Err(_) if !started => {
+                started = true;
+                Command::new(std::env::current_exe()?)
+                    .arg("--daemon")
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .process_group(0)
+                    .spawn()?;
+            }
+            Err(_) => {}
+        }
+        sleep(Duration::from_millis(20));
+    }
+    Err(std::io::Error::other("the background process did not start"))
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let step = args.get(1).map_or(Some(STEP), |s| s.parse().ok());
+    let result = match (args.first().map(String::as_str), step) {
+        (Some("--daemon"), _) => daemon(),
+        (Some("left"), Some(n)) => send(-n, 0).map_err(Into::into),
+        (Some("right"), Some(n)) => send(n, 0).map_err(Into::into),
+        (Some("up"), Some(n)) => send(0, -n).map_err(Into::into),
+        (Some("down"), Some(n)) => send(0, n).map_err(Into::into),
+        _ => {
+            eprintln!("usage: cosmic-nudge left|right|up|down [pixels]");
+            std::process::exit(2);
+        }
+    };
+    if let Err(err) = result {
+        eprintln!("cosmic-nudge: {err}");
+        std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn screen_filling_windows_stay_put() {
+        assert!(fills(1920, 1048, (1920, 1080)));
+        assert!(fills(1920, 1080, (1920, 1080)));
+        assert!(!fills(1280, 793, (1920, 1080)));
+        assert!(!fills(960, 1048, (1920, 1080)));
+    }
+
+    #[test]
+    fn grabs_stay_on_the_window_and_off_the_edges() {
+        for len in [100, 500, 1900] {
+            for start in -len..1920 {
+                for by in [-40, 40] {
+                    if let Some((from, to)) = grab(start, len, 1920, by) {
+                        assert_eq!(to - from, by);
+                        assert!((start..start + len).contains(&from));
+                        assert!((EDGE..=1920 - EDGE).contains(&from));
+                        assert!((EDGE..=1920 - EDGE).contains(&to));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_window_at_the_edge_can_always_come_back() {
+        for by in [40, -40] {
+            let mut start = 700;
+            while grab(start, 500, 1920, by).is_some() {
+                start += by;
+            }
+            assert!(start < 1920 && start + 500 > 0);
+            assert!(grab(start, 500, 1920, -by).is_some());
+        }
+    }
+}

@@ -1,0 +1,19 @@
+[package]
+name = "cosmic-nudge"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Move the focused floating window in small steps on COSMIC"
+
+[dependencies]
+cosmic-protocols = { version = "0.2.0", default-features = false, features = ["client"] }
+libc = "0.2"
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
