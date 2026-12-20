@@ -23,7 +23,7 @@ use cosmic::iced::runtime::core::event::wayland::LayerEvent;
 use cosmic::iced::runtime::core::event::{PlatformSpecific, wayland as wl_event};
 use cosmic::iced::runtime::core::layout::Limits;
 use cosmic::iced::widget::image::Handle as Picture;
-use cosmic::iced::widget::{Column, Image, Row, container, row};
+use cosmic::iced::widget::{Column, Image, Row, Stack, container, row};
 use cosmic::iced::{
     Alignment, Border, Color, ContentFit, Event, Length, Shadow, Subscription, window,
 };
@@ -34,8 +34,8 @@ use cosmic::Element;
 use serde::{Deserialize, Serialize};
 use std::fmt::Display;
 use std::str::FromStr;
+use std::collections::HashMap;
 use std::sync::LazyLock;
-use std::time::Duration;
 
 // Look of the switcher. Colours follow the COSMIC theme.
 const GAP: f32 = 8.0;
@@ -43,8 +43,6 @@ const PAD: f32 = 8.0;
 const OPACITY: f32 = 0.92;
 const PANEL_RADIUS: f32 = 18.0;
 const TILE_RADIUS: f32 = 12.0;
-/// How often the pictures refresh while the switcher is open.
-const REFRESH: Duration = Duration::from_millis(700);
 
 static AUTOSIZE_ID: LazyLock<Id> = LazyLock::new(|| Id::new("alttab-autosize"));
 
@@ -107,6 +105,7 @@ struct App {
     tx: Option<Sender<wayland::Request>>,
     entries: Vec<fde::DesktopEntry>,
     locales: Vec<String>,
+    icons: HashMap<String, icon::Handle>,
 }
 
 #[derive(Debug, Clone)]
@@ -116,9 +115,9 @@ enum Message {
     Next,
     Previous,
     Pick(usize),
+    CloseWindow(Handle),
     Confirm,
     AltReleased,
-    Refresh,
     Cancel,
 }
 
@@ -140,13 +139,16 @@ impl App {
         }
     }
 
-    fn capture_shown(&self) {
-        for handle in &self.shown {
-            self.request(wayland::Request::Capture(handle.clone()));
+    fn find_icon(&mut self, app_id: &str) -> icon::Handle {
+        if let Some(icon) = self.icons.get(app_id) {
+            return icon.clone();
         }
+        let icon = self.load_icon(app_id);
+        self.icons.insert(app_id.to_string(), icon.clone());
+        icon
     }
 
-    fn find_icon(&mut self, app_id: &str) -> icon::Handle {
+    fn load_icon(&mut self, app_id: &str) -> icon::Handle {
         let id = fde::unicase::Ascii::new(app_id);
         if fde::find_app_by_id(&self.entries, id).is_none() {
             // Perhaps installed since the last look.
@@ -188,7 +190,8 @@ impl App {
         } else {
             0
         };
-        self.capture_shown();
+        let (width, height, _) = grid(n);
+        self.request(wayland::Request::Watch(self.shown.clone(), (width, height)));
         self.open = true;
         cosmic::surface::surface_task(app_layer_shell(
             |_: &App| LiveSettings {
@@ -214,6 +217,7 @@ impl App {
         self.shown.clear();
         self.focused = 0;
         if std::mem::take(&mut self.open) {
+            self.request(wayland::Request::StopWatching);
             destroy_layer_surface(self.surface)
         } else {
             Task::none()
@@ -308,7 +312,7 @@ impl App {
         .spacing(8)
         .align_y(Alignment::Center);
 
-        button::custom(
+        let tile = button::custom(
             Column::new()
                 .spacing(8)
                 .width(Length::Fixed(width))
@@ -327,9 +331,45 @@ impl App {
             hovered: Box::new(move |_, t| tile_style(t, selected, true)),
             pressed: Box::new(move |_, t| tile_style(t, selected, true)),
             disabled: Box::new(move |t| tile_style(t, selected, false)),
-        })
-        .into()
+        });
+
+        let close = button::custom(icon::from_name("window-close-symbolic").size(16))
+            .padding(6)
+            .on_press(Message::CloseWindow(win.handle.clone()))
+            .class(Button::Custom {
+                active: Box::new(|_, t| close_style(t, false)),
+                hovered: Box::new(|_, t| close_style(t, true)),
+                pressed: Box::new(|_, t| close_style(t, true)),
+                disabled: Box::new(|t| close_style(t, false)),
+            });
+        // Drawn over the tile's top right corner, and gets clicks before the tile.
+        Stack::new()
+            .push(tile)
+            .push(
+                container(close)
+                    .padding(PAD / 2.0)
+                    .align_right(Length::Fill),
+            )
+            .into()
     }
+}
+
+fn close_style(theme: &cosmic::Theme, hovered: bool) -> button::Style {
+    let t = theme.cosmic();
+    let mut style = button::Catalog::active(theme, false, false, &Button::Text);
+    let (background, foreground) = if hovered {
+        (t.destructive_color().into(), t.on_destructive_color().into())
+    } else {
+        let base = Color::from(t.background(theme.transparent).base);
+        (Color { a: 0.85, ..base }, t.on_bg_color().into())
+    };
+    style.background = Some(background.into());
+    style.border_radius = 14.0.into();
+    style.border_width = 0.0;
+    style.outline_width = 0.0;
+    style.text_color = Some(foreground);
+    style.icon_color = Some(foreground);
+    style
 }
 
 fn tile_style(theme: &cosmic::Theme, selected: bool, hovered: bool) -> button::Style {
@@ -377,6 +417,7 @@ impl cosmic::Application for App {
             tx: None,
             entries: fde::desktop_entries(&locales),
             locales,
+            icons: HashMap::new(),
         };
         (app, Task::none())
     }
@@ -403,6 +444,9 @@ impl cosmic::Application for App {
                 self.focused = i;
                 return self.confirm();
             }
+            // The tile goes away once the window has really closed; an app may
+            // ask about unsaved work first.
+            Message::CloseWindow(handle) => self.request(wayland::Request::Close(handle)),
             Message::Confirm => return self.confirm(),
             Message::AltReleased => {
                 // Testing aid: ALTTAB_HOLD=1 keeps the switcher open without Alt held.
@@ -410,7 +454,6 @@ impl cosmic::Application for App {
                     return self.confirm();
                 }
             }
-            Message::Refresh => self.capture_shown(),
             Message::Cancel => return self.close(),
         }
         Task::none()
@@ -469,7 +512,8 @@ impl cosmic::Application for App {
     }
 
     fn subscription(&self) -> Subscription<Message> {
-        let mut subs = vec![
+        Subscription::batch([
+
             wayland::subscription().map(Message::Wayland),
             listen_raw(|event, _, _| match event {
                 Event::PlatformSpecific(PlatformSpecific::Wayland(wl_event::Event::Layer(
@@ -494,11 +538,7 @@ impl cosmic::Application for App {
                 },
                 _ => None,
             }),
-        ];
-        if self.open {
-            subs.push(cosmic::iced::time::every(REFRESH).map(|_| Message::Refresh));
-        }
-        Subscription::batch(subs)
+        ])
     }
 }
 

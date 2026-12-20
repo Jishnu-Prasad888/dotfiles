@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use cosmic::cctk::cosmic_protocols::toplevel_management::v1::client::zcosmic_toplevel_manager_v1;
 use cosmic::cctk::screencopy::{
-    CaptureFrame, CaptureOptions, CaptureSession, CaptureSource, Capturer, FailureReason, Formats,
-    Frame, ScreencopyFrameData, ScreencopyFrameDataExt, ScreencopyHandler, ScreencopySessionData,
+    CaptureFrame, CaptureOptions, CaptureSession, CaptureSource, FailureReason, Formats,
+    Frame, Rect, ScreencopyFrameData, ScreencopyFrameDataExt, ScreencopyHandler, ScreencopySessionData,
     ScreencopySessionDataExt, ScreencopyState,
 };
 use cosmic::cctk::sctk::{
@@ -34,9 +34,12 @@ use cosmic::iced::{Subscription, core::Bytes, stream};
 use futures::channel::mpsc::{UnboundedSender, unbounded};
 use futures::{SinkExt, StreamExt};
 
-/// Captured pictures are scaled down to fit this box.
-const MAX_W: f32 = 560.0;
-const MAX_H: f32 = 350.0;
+/// Time between two pictures of a window that is changing.
+const MIN_INTERVAL: Duration = Duration::from_millis(500);
+/// Windows that stand still are checked less and less often, down to this.
+const MAX_INTERVAL: Duration = Duration::from_secs(1);
+/// Give up on windows that do not produce a first picture.
+const FIRST_FRAME: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Debug)]
 pub enum Update {
@@ -48,8 +51,12 @@ pub enum Update {
 
 #[derive(Clone, Debug)]
 pub enum Request {
-    Capture(Handle),
+    /// Keep sending pictures of these windows, scaled to fit the given size.
+    Watch(Vec<Handle>, (f32, f32)),
+    StopWatching,
     Activate(Handle),
+    /// Ask the window to close, as its own close button would.
+    Close(Handle),
 }
 
 pub fn subscription() -> Subscription<Update> {
@@ -90,6 +97,7 @@ struct AppData {
     registry_state: RegistryState,
     seat_state: SeatState,
     shm_state: Shm,
+    watched: Vec<Arc<Session>>,
 }
 
 impl AppData {
@@ -113,27 +121,70 @@ impl AppData {
         }
     }
 
-    fn capture(&self, handle: Handle) {
-        let tx = self.tx.clone();
-        let capture = Capture {
-            qh: self.qh.clone(),
-            conn: self.conn.clone(),
-            wl_shm: self.shm_state.wl_shm().clone(),
-            capturer: self.screencopy_state.capturer().clone(),
-        };
-        std::thread::spawn(move || {
-            let Some(img) = capture.picture(&handle) else {
-                tracing::debug!("could not capture a window");
-                return;
+    fn close(&self, handle: &Handle) {
+        if let Some(toplevel) = self
+            .toplevel_info_state
+            .info(handle)
+            .and_then(|info| info.cosmic_toplevel.clone())
+        {
+            self.toplevel_manager_state.manager.close(&toplevel);
+        }
+    }
+
+    /// Highest scale of the connected displays, so that pictures stay sharp.
+    fn scale(&self) -> f32 {
+        self.output_state
+            .outputs()
+            .filter_map(|output| {
+                let info = self.output_state.info(&output)?;
+                let mode = info.modes.iter().find(|mode| mode.current)?;
+                let (w, h) = info.logical_size?;
+                // The longest side is the same however the display is rotated.
+                Some(mode.dimensions.0.max(mode.dimensions.1) as f32 / w.max(h).max(1) as f32)
+            })
+            .fold(1.0, f32::max)
+    }
+
+    fn watch(&mut self, windows: Vec<Handle>, fit: (f32, f32)) {
+        self.stop_watching();
+        let scale = self.scale();
+        for handle in windows {
+            let session = Arc::new(Session::default());
+            let Ok(capture_session) = self.screencopy_state.capturer().create_session(
+                &CaptureSource::Toplevel(handle.clone()),
+                CaptureOptions::empty(),
+                &self.qh,
+                SessionData {
+                    session: session.clone(),
+                    session_data: ScreencopySessionData::default(),
+                },
+            ) else {
+                continue;
             };
-            let (w, h) = img.dimensions();
-            let _ = tx.unbounded_send(Update::Picture(
-                handle,
-                w,
-                h,
-                Bytes::from_owner(img.into_vec()),
-            ));
-        });
+            self.watched.push(session.clone());
+            let tx = self.tx.clone();
+            let capture = Capture {
+                qh: self.qh.clone(),
+                conn: self.conn.clone(),
+                wl_shm: self.shm_state.wl_shm().clone(),
+                fit: (fit.0 * scale, fit.1 * scale),
+            };
+            std::thread::spawn(move || {
+                capture.watch(&session, &capture_session, |w, h, pixels| {
+                    tx.unbounded_send(Update::Picture(handle.clone(), w, h, pixels))
+                        .is_ok()
+                });
+                drop(capture_session);
+                let _ = capture.conn.flush();
+            });
+        }
+        let _ = self.conn.flush();
+    }
+
+    fn stop_watching(&mut self) {
+        for session in self.watched.drain(..) {
+            session.update(|data| data.stopped = true);
+        }
     }
 }
 
@@ -232,16 +283,37 @@ impl Session {
         f(&mut self.inner.lock().unwrap());
         self.condvar.notify_all();
     }
-    fn wait_while<F: FnMut(&SessionInner) -> bool>(
+    /// Waits while `f` holds. `None` once the session is stopped or time runs out.
+    fn wait<F: FnMut(&SessionInner) -> bool>(
         &self,
+        limit: Option<Duration>,
         mut f: F,
-    ) -> MutexGuard<'_, SessionInner> {
-        self.condvar
-            .wait_timeout_while(self.inner.lock().unwrap(), Duration::from_secs(1), |data| {
-                !data.stopped && f(data)
-            })
-            .unwrap()
-            .0
+    ) -> Option<MutexGuard<'_, SessionInner>> {
+        let inner = self.inner.lock().unwrap();
+        let running = |data: &mut SessionInner| !data.stopped && f(data);
+        let inner = if let Some(limit) = limit {
+            let (inner, timeout) = self
+                .condvar
+                .wait_timeout_while(inner, limit, running)
+                .unwrap();
+            if timeout.timed_out() {
+                return None;
+            }
+            inner
+        } else {
+            self.condvar.wait_while(inner, running).unwrap()
+        };
+        (!inner.stopped).then_some(inner)
+    }
+
+    /// Sleeps, but returns `None` at once when the session is stopped.
+    fn pause(&self, time: Duration) -> Option<()> {
+        let inner = self.inner.lock().unwrap();
+        let (inner, _) = self
+            .condvar
+            .wait_timeout_while(inner, time, |data| !data.stopped)
+            .unwrap();
+        (!inner.stopped).then_some(())
     }
 }
 
@@ -340,45 +412,39 @@ struct Capture {
     qh: QueueHandle<AppData>,
     conn: Connection,
     wl_shm: WlShm,
-    capturer: Capturer,
+    /// Pictures are scaled down to fit this box.
+    fit: (f32, f32),
+}
+
+/// Shared memory the compositor draws a window into.
+struct Frames {
+    pool: wl_shm_pool::WlShmPool,
+    buffer: wl_buffer::WlBuffer,
+    map: memmap2::Mmap,
+    width: u32,
+    height: u32,
+    fresh: bool,
+}
+
+impl Drop for Frames {
+    fn drop(&mut self) {
+        self.buffer.destroy();
+        self.pool.destroy();
+    }
 }
 
 impl Capture {
-    fn picture(&self, handle: &Handle) -> Option<image::RgbaImage> {
-        let session = Arc::new(Session::default());
-        let capture_session = self
-            .capturer
-            .create_session(
-                &CaptureSource::Toplevel(handle.clone()),
-                CaptureOptions::empty(),
-                &self.qh,
-                SessionData {
-                    session: session.clone(),
-                    session_data: ScreencopySessionData::default(),
-                },
-            )
-            .ok()?;
-        self.conn.flush().ok()?;
-
-        let formats = session
-            .wait_while(|data| data.formats.is_none())
-            .formats
-            .take()?;
+    fn frames(&self, formats: &Formats) -> Option<Frames> {
         let (width, height) = formats.buffer_size;
-        if width == 0
-            || height == 0
-            || !formats.shm_formats.contains(&wl_shm::Format::Abgr8888)
-        {
+        if width == 0 || height == 0 || !formats.shm_formats.contains(&wl_shm::Format::Abgr8888) {
             return None;
         }
-
-        let fd = rustix::fs::memfd_create(
-            c"alttab-preview",
-            rustix::fs::MemfdFlags::CLOEXEC,
-        )
-        .ok()?;
+        let fd = rustix::fs::memfd_create(c"alttab-preview", rustix::fs::MemfdFlags::CLOEXEC).ok()?;
         let len = width.checked_mul(height)?.checked_mul(4)?;
         rustix::fs::ftruncate(&fd, len.into()).ok()?;
+        // SAFETY: the memfd is private to this process and the compositor, and
+        // is only read between frames.
+        let map = unsafe { memmap2::Mmap::map(&fd).ok()? };
         let pool = self
             .wl_shm
             .create_pool(fd.as_fd(), i32::try_from(len).ok()?, &self.qh, ());
@@ -391,38 +457,122 @@ impl Capture {
             &self.qh,
             (),
         );
-        capture_session.capture(
-            &buffer,
-            &[],
-            &self.qh,
-            FrameData {
-                frame_data: ScreencopyFrameData::default(),
-                session: capture_session.clone(),
-            },
-        );
-        let res = if self.conn.flush().is_ok() {
-            session.wait_while(|data| data.res.is_none()).res.take()
-        } else {
-            None
-        };
-        pool.destroy();
-        buffer.destroy();
-        if !matches!(res, Some(Ok(()))) {
-            return None;
-        }
-
-        // SAFETY: the memfd is private to this process and the compositor has
-        // finished writing the frame.
-        let map = unsafe { memmap2::Mmap::map(&fd).ok()? };
-        let full = image::ImageBuffer::<image::Rgba<u8>, &[u8]>::from_raw(width, height, &map[..])?;
-        let scale = (MAX_W / width as f32).min(MAX_H / height as f32).min(1.0);
-        Some(image::imageops::resize(
-            &full,
-            ((width as f32 * scale).round() as u32).max(1),
-            ((height as f32 * scale).round() as u32).max(1),
-            image::imageops::FilterType::Triangle,
-        ))
+        Some(Frames {
+            pool,
+            buffer,
+            map,
+            width,
+            height,
+            fresh: true,
+        })
     }
+
+    /// Sends a picture of the window now and again whenever it changes, until stopped.
+    /// The compositor may send frames without any change, so identical pictures are
+    /// dropped here; only real changes cause a redraw.
+    fn watch(
+        &self,
+        session: &Session,
+        capture_session: &CaptureSession,
+        mut send: impl FnMut(u32, u32, Bytes) -> bool,
+    ) -> Option<()> {
+        let mut frames: Option<Frames> = None;
+        let mut last = Bytes::new();
+        let mut interval = MIN_INTERVAL;
+        loop {
+            // New formats arrive at the start and when the window is resized.
+            let formats = session
+                .wait(frames.is_none().then_some(FIRST_FRAME), |data| {
+                    frames.is_none() && data.formats.is_none()
+                })?
+                .formats
+                .take();
+            if let Some(formats) = formats {
+                frames = Some(self.frames(&formats)?);
+            }
+            let buf = frames.as_mut()?;
+            let damage = [Rect {
+                x: 0,
+                y: 0,
+                width: buf.width as i32,
+                height: buf.height as i32,
+            }];
+            capture_session.capture(
+                &buf.buffer,
+                // The buffer already holds the previous frame after the first one.
+                if buf.fresh { &damage } else { &[] },
+                &self.qh,
+                FrameData {
+                    frame_data: ScreencopyFrameData::default(),
+                    session: capture_session.clone(),
+                },
+            );
+            self.conn.flush().ok()?;
+            let res = session
+                .wait(buf.fresh.then_some(FIRST_FRAME), |data| data.res.is_none())?
+                .res
+                .take()?;
+            if res.is_err() {
+                // Most likely resized: start over with the new size.
+                frames = None;
+                continue;
+            }
+            buf.fresh = false;
+            let (w, h, pixels) = shrink(&buf.map, buf.width, buf.height, self.fit);
+            if pixels == last {
+                interval = (interval * 2).min(MAX_INTERVAL);
+            } else {
+                last = Bytes::from(pixels);
+                interval = MIN_INTERVAL;
+                if !send(w, h, last.clone()) {
+                    return None;
+                }
+            }
+            session.pause(interval)?;
+        }
+    }
+}
+
+/// Averages blocks of pixels so the picture fits the box. Never enlarges.
+fn shrink(src: &[u8], width: u32, height: u32, fit: (f32, f32)) -> (u32, u32, Vec<u8>) {
+    let scale = (fit.0 / width as f32).min(fit.1 / height as f32).min(1.0);
+    let w = ((width as f32 * scale).round() as u32).max(1);
+    let h = ((height as f32 * scale).round() as u32).max(1);
+    if (w, h) == (width, height) {
+        return (w, h, src.to_vec());
+    }
+    let edge = |i: u32, from: u32, to: u32| (u64::from(i) * u64::from(from) / u64::from(to)) as usize;
+    let columns: Vec<(usize, usize)> = (0..w)
+        .map(|x| {
+            let start = edge(x, width, w);
+            (start, edge(x + 1, width, w).max(start + 1) - start)
+        })
+        .collect();
+    let stride = width as usize * 4;
+    let mut out = Vec::with_capacity((w * h * 4) as usize);
+    let mut sums = vec![[0u32; 4]; w as usize];
+    for y in 0..h {
+        let top = edge(y, height, h);
+        let bottom = edge(y + 1, height, h).max(top + 1);
+        sums.fill([0; 4]);
+        for line in src[top * stride..bottom * stride].chunks_exact(stride) {
+            let mut rest = line;
+            for (sum, &(_, n)) in sums.iter_mut().zip(&columns) {
+                let (block, tail) = rest.split_at(n * 4);
+                rest = tail;
+                for px in block.chunks_exact(4) {
+                    for c in 0..4 {
+                        sum[c] += u32::from(px[c]);
+                    }
+                }
+            }
+        }
+        for (sum, &(_, n)) in sums.iter().zip(&columns) {
+            let count = (n * (bottom - top)) as u32;
+            out.extend(sum.map(|c| ((c + count / 2) / count) as u8));
+        }
+    }
+    (w, h, out)
 }
 
 fn run(tx: UnboundedSender<Update>, rx: calloop::channel::Channel<Request>) -> anyhow::Result<()> {
@@ -436,8 +586,10 @@ fn run(tx: UnboundedSender<Update>, rx: calloop::channel::Channel<Request>) -> a
         .map_err(|err| err.error)?;
     handle
         .insert_source(rx, |event, (), state| match event {
-            calloop::channel::Event::Msg(Request::Capture(h)) => state.capture(h),
+            calloop::channel::Event::Msg(Request::Watch(windows, fit)) => state.watch(windows, fit),
+            calloop::channel::Event::Msg(Request::StopWatching) => state.stop_watching(),
             calloop::channel::Event::Msg(Request::Activate(h)) => state.activate(&h),
+            calloop::channel::Event::Msg(Request::Close(h)) => state.close(&h),
             calloop::channel::Event::Closed => state.exit = true,
         })
         .map_err(|err| anyhow::anyhow!("{err}"))?;
@@ -455,6 +607,7 @@ fn run(tx: UnboundedSender<Update>, rx: calloop::channel::Channel<Request>) -> a
         registry_state,
         seat_state: SeatState::new(&globals, &qh),
         shm_state: Shm::bind(&globals, &qh)?,
+        watched: Vec::new(),
         qh,
     };
     while !data.exit {
