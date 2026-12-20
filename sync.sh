@@ -25,7 +25,7 @@ paths=(
   .local/bin/taskmanagerog-root
   .local/share/cursor-ring/{cursor-ring.c,Makefile,wlr-layer-shell-unstable-v1.xml}
   .local/src/cosmic-focus/{Cargo.toml,Cargo.lock,.gitignore,src}
-  .local/src/cosmic-alttab/{Cargo.toml,Cargo.lock,.gitignore,README.md,src}
+  .local/src/cosmic-alttab/{Cargo.toml,Cargo.lock,.gitignore,LICENSE,README.md,install.sh,src}
   # launchers for manually installed apps
   .local/share/applications/{taskmanagerog,herdr-app,sublime_text}.desktop
 )
