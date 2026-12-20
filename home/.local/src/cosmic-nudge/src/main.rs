@@ -3,6 +3,9 @@
 //! Moves the focused floating window a small step on COSMIC. The compositor has no
 //! request for that, so a virtual mouse does a tiny Super+drag. The first call starts
 //! a background process that keeps the virtual mouse ready for the next ones.
+//!
+//! While the arrow key stays down the window keeps gliding, if `cosmic-nudge-held` is
+//! installed to tell when the key is let go. Without it, every press is a single step.
 
 mod uinput;
 
@@ -15,11 +18,12 @@ use std::io::{ErrorKind, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 use wayland_client::{
-    Connection, Dispatch, Proxy, QueueHandle, event_created_child,
+    Connection, Dispatch, EventQueue, Proxy, QueueHandle, event_created_child,
     globals::{GlobalListContents, registry_queue_init},
     protocol::{wl_output::WlOutput, wl_registry},
 };
@@ -39,6 +43,57 @@ const EDGE: i32 = 48;
 const PANELS: i32 = 120;
 /// Presses that waited longer than this are dropped instead of moving the window late.
 const STALE: Duration = Duration::from_millis(250);
+
+/// How long a key must stay down before the window starts to glide.
+const HOLD: Duration = Duration::from_millis(250);
+/// Pause after a drag.
+const SETTLE: Duration = Duration::from_millis(40);
+/// Pause between the moves of a glide, each a quarter of a step.
+const FRAME: Duration = Duration::from_millis(16);
+const HELD: &str = "/usr/local/bin/cosmic-nudge-held";
+
+struct Press {
+    at: Instant,
+    dx: i32,
+    dy: i32,
+}
+
+/// The helper that runs for as long as the keys are held.
+struct Hold(Option<Child>);
+
+impl Hold {
+    fn new(press: &Press) -> Self {
+        let key = match (press.dx.signum(), press.dy.signum()) {
+            (-1, _) => "left",
+            (1, _) => "right",
+            (_, -1) => "up",
+            (_, 1) => "down",
+            _ => return Self(None),
+        };
+        let child = Command::new(HELD)
+            .arg(key)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .spawn();
+        Self(child.ok())
+    }
+
+    fn active(&mut self) -> bool {
+        self.0
+            .as_mut()
+            .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
+    }
+}
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        if let Some(child) = &mut self.0 {
+            // It may be setgid, but it still runs as this user, so this is allowed.
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
 
 struct Window {
     ext: ExtForeignToplevelHandleV1,
@@ -208,48 +263,153 @@ fn fills(width: i32, height: i32, display: (i32, i32)) -> bool {
     width >= display.0 - 8 && height >= display.1 - PANELS
 }
 
-fn nudge(state: &mut State, input: &mut uinput::Input, dx: i32, dy: i32) -> std::io::Result<()> {
-    let has = |w: &Window, s: WindowState| w.states.contains(&(s as u32));
-    let Some(window) = state.windows.iter_mut().find(|w| has(w, WindowState::Activated)) else {
-        return Ok(());
-    };
-    if has(window, WindowState::Maximized)
-        || has(window, WindowState::Fullscreen)
-        || has(window, WindowState::Minimized)
-    {
-        return Ok(());
+/// The focused window's place and its display's size, if it is one that may be moved.
+fn target(state: &mut State) -> Option<([&mut i32; 2], [i32; 2], [i32; 2])> {
+    let window = state
+        .windows
+        .iter_mut()
+        .find(|w| w.states.contains(&(WindowState::Activated as u32)))?;
+    let fixed = [
+        WindowState::Maximized,
+        WindowState::Fullscreen,
+        WindowState::Minimized,
+    ];
+    if fixed.iter().any(|s| window.states.contains(&(*s as u32))) {
+        return None;
     }
-    let Some((output, x, y, width, height)) = &mut window.place else {
-        return Ok(());
-    };
-    let Some(&(.., size)) = state.displays.iter().find(|d| d.1 == *output) else {
-        return Ok(());
-    };
-    if fills(*width, *height, size) {
-        return Ok(());
-    }
-    let (Some((from_x, to_x)), Some((from_y, to_y))) =
-        (grab(*x, *width, size.0, dx), grab(*y, *height, size.1, dy))
-    else {
-        return Ok(());
-    };
+    let (output, x, y, width, height) = window.place.as_mut()?;
+    let size = state.displays.iter().find(|d| d.1 == *output)?.3;
+    (!fills(*width, *height, size)).then_some(([x, y], [*width, *height], [size.0, size.1]))
+}
 
-    // Holding our own Super makes this a window drag and never a click in the app,
-    // even if the real key has been let go meanwhile.
+/// Holds our own Super and the left button while `drag` moves the pointer. With Super it
+/// is a window drag and never a click in the app, even if the real key is let go.
+fn dragging(
+    input: &mut uinput::Input,
+    from: [i32; 2],
+    size: [i32; 2],
+    drag: impl FnOnce(&mut uinput::Input) -> std::io::Result<()>,
+) -> std::io::Result<()> {
     input.super_key(true)?;
-    input.point((from_x, from_y), size)?;
+    input.point(from.into(), size.into())?;
     sleep(Duration::from_millis(8));
     input.button(true)?;
     sleep(Duration::from_millis(16));
-    let moved = input.point((to_x, to_y), size);
+    let moved = drag(input);
     sleep(Duration::from_millis(16));
     input.button(false)?;
     sleep(Duration::from_millis(4));
     input.super_key(false)?;
-    // COSMIC reports new positions with a delay; quick presses need them sooner.
-    *x += dx;
-    *y += dy;
+    // A drag that starts before COSMIC is done with this one would be ignored.
+    sleep(SETTLE);
     moved
+}
+
+/// Moves the focused window one step.
+fn nudge(state: &mut State, input: &mut uinput::Input, by: [i32; 2]) -> std::io::Result<()> {
+    let Some((place, len, size)) = target(state) else {
+        return Ok(());
+    };
+    let (Some((from_x, to_x)), Some((from_y, to_y))) = (
+        grab(*place[0], len[0], size[0], by[0]),
+        grab(*place[1], len[1], size[1], by[1]),
+    ) else {
+        return Ok(());
+    };
+    dragging(input, [from_x, from_y], size, |input| {
+        input.point((to_x, to_y), size.into())
+    })?;
+    // COSMIC reports new positions with a delay; quick presses need them sooner.
+    *place[0] += by[0];
+    *place[1] += by[1];
+    Ok(())
+}
+
+/// Where to grab a window for a glide, and how far it can go: from its far end, so that
+/// the pointer has the most room before it reaches the edge of the screen.
+fn runway(start: i32, len: i32, size: i32, direction: i32) -> Option<(i32, i32)> {
+    let margin = (len / 4).min(24);
+    let low = (start + margin).max(EDGE);
+    let high = (start + len - 1 - margin).min(size - EDGE);
+    (low <= high).then(|| match direction {
+        1 => (low, size - EDGE - low),
+        -1 => (high, high - EDGE),
+        _ => ((start + len / 2).clamp(low, high), 0),
+    })
+}
+
+/// Moves the focused window in one smooth drag until the key is let go, another one is
+/// pressed or the edge of the screen is reached.
+fn glide(
+    state: &mut State,
+    input: &mut uinput::Input,
+    by: [i32; 2],
+    hold: &mut Hold,
+    presses: &Receiver<Press>,
+) -> Result<Option<Press>, Box<dyn Error>> {
+    let Some((place, len, size)) = target(state) else {
+        return Ok(None);
+    };
+    let way = by.map(i32::signum);
+    let axis = usize::from(way[0] == 0);
+    let (Some((from_x, room_x)), Some((from_y, room_y))) = (
+        runway(*place[0], len[0], size[0], way[0]),
+        runway(*place[1], len[1], size[1], way[1]),
+    ) else {
+        return Ok(None);
+    };
+    let room = [room_x, room_y][axis];
+    let speed = (by[axis].abs() / 4).max(1);
+    let mut gone = 0;
+    let mut next = None;
+    if room == 0 {
+        return Ok(None);
+    }
+    dragging(input, [from_x, from_y], size, |input| {
+        while gone < room && hold.active() {
+            gone = (gone + speed).min(room);
+            input.point(
+                (from_x + way[0] * gone, from_y + way[1] * gone),
+                size.into(),
+            )?;
+            if let Ok(press) = presses.recv_timeout(FRAME) {
+                next = Some(press);
+                break;
+            }
+        }
+        Ok(())
+    })?;
+    *place[axis] += way[axis] * gone;
+    Ok(next)
+}
+
+/// Handles one press and returns the next one if it came in meanwhile.
+fn press(
+    queue: &mut EventQueue<State>,
+    state: &mut State,
+    input: &mut uinput::Input,
+    press: &Press,
+    presses: &Receiver<Press>,
+) -> Result<Option<Press>, Box<dyn Error>> {
+    queue.roundtrip(state)?;
+    queue.roundtrip(state)?;
+    if press.at.elapsed() >= STALE || target(state).is_none() {
+        return Ok(None);
+    }
+    let by = [press.dx, press.dy];
+    let mut hold = Hold::new(press);
+    nudge(state, input, by)?;
+    while hold.active() {
+        if press.at.elapsed() >= HOLD {
+            queue.roundtrip(state)?;
+            queue.roundtrip(state)?;
+            return glide(state, input, by, &mut hold, presses);
+        }
+        if let Ok(next) = presses.recv_timeout(Duration::from_millis(10)) {
+            return Ok(Some(next));
+        }
+    }
+    Ok(None)
 }
 
 fn serve(listener: &UnixListener) -> Result<(), Box<dyn Error>> {
@@ -274,7 +434,7 @@ fn serve(listener: &UnixListener) -> Result<(), Box<dyn Error>> {
     queue.roundtrip(&mut state)?;
 
     // Read Wayland events as they come, so that they never pile up between presses.
-    let (tx, rx) = std::sync::mpsc::channel();
+    let (tx, rx) = channel();
     let listener = listener.try_clone()?;
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
@@ -284,7 +444,7 @@ fn serve(listener: &UnixListener) -> Result<(), Box<dyn Error>> {
             if stream.read_exact(&mut buf).is_ok() {
                 let dx = i32::from_ne_bytes([buf[0], buf[1], buf[2], buf[3]]);
                 let dy = i32::from_ne_bytes([buf[4], buf[5], buf[6], buf[7]]);
-                if tx.send((Instant::now(), dx, dy)).is_err() {
+                if tx.send(Press { at: Instant::now(), dx, dy }).is_err() {
                     return;
                 }
             }
@@ -292,14 +452,13 @@ fn serve(listener: &UnixListener) -> Result<(), Box<dyn Error>> {
     });
     loop {
         match rx.recv_timeout(Duration::from_secs(2)) {
-            Ok((at, dx, dy)) => {
-                queue.roundtrip(&mut state)?;
-                queue.roundtrip(&mut state)?;
-                if at.elapsed() < STALE {
-                    nudge(&mut state, &mut input, dx, dy)?;
+            Ok(first) => {
+                let mut next = Some(first);
+                while let Some(now) = next {
+                    next = press(&mut queue, &mut state, &mut input, &now, &rx)?;
                 }
             }
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+            Err(RecvTimeoutError::Timeout) => {
                 queue.roundtrip(&mut state)?;
             }
             Err(err) => return Err(err.into()),
@@ -394,6 +553,23 @@ mod tests {
                         assert!((start..start + len).contains(&from));
                         assert!((EDGE..=1920 - EDGE).contains(&from));
                         assert!((EDGE..=1920 - EDGE).contains(&to));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn glides_start_on_the_window_and_end_off_the_edges() {
+        for len in [100, 500, 1900] {
+            for start in -len..1920 {
+                for way in [-1, 1] {
+                    if let Some((from, room)) = runway(start, len, 1920, way) {
+                        assert!((start..start + len).contains(&from));
+                        assert!(room >= 0);
+                        assert!((EDGE..=1920 - EDGE).contains(&(from + way * room)));
+                        let end = start + way * room;
+                        assert!(grab(end, len, 1920, -way * 40).is_some());
                     }
                 }
             }

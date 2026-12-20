@@ -14,8 +14,9 @@ Personal config for Pop!_OS 24.04 (COSMIC, zsh + oh-my-zsh + p10k).
   - Alt+Tab or Super+Tab moves forward, with Shift backward; arrow keys, Enter, Esc and the mouse work too. The ✕ on a picture closes that window without leaving the switcher.
   - It starts at login from `home/.config/autostart/cosmic-alttab.desktop`. `com.system76.CosmicSettings.Shortcuts/v1/system_actions` points the shortcuts at it and falls back to COSMIC's switcher if it isn't installed.
   - Pictures stay in memory only, but they show whatever is open, including while you share your screen.
-- **Nudge windows**: Super+Alt+arrow moves the focused floating window 40px, once per press. COSMIC has no command for this, so `cosmic-nudge` does a tiny Super+drag with a virtual mouse, which makes the pointer jump to the window. It leaves maximized, fullscreen and screen-filling windows alone. Source in `home/.local/src/cosmic-nudge`.
+- **Nudge windows**: Super+Alt+arrow moves the focused floating window 40px; keep holding the arrow and it glides until you let go. COSMIC has no command for this, so `cosmic-nudge` does a tiny Super+drag with a virtual mouse, which makes the pointer jump to the window. It leaves maximized, fullscreen and screen-filling windows alone. Source in `home/.local/src/cosmic-nudge`.
   - For another step size, add a number to the shortcut's command, e.g. `cosmic-nudge left 20`.
+  - Gliding needs `cosmic-nudge-held` installed once with `sudo` (see Restore), because COSMIC doesn't tell programs when a shortcut key is let go. It is setgid `input` and only checks whether Super, Alt and that arrow are still held. Without it, each press moves one step; `sudo rm /usr/local/bin/cosmic-nudge-held` goes back to that.
   - It needs write access to `/dev/uinput`, which the `steam-devices` package gives the logged-in user.
   - These shortcuts replace COSMIC's "switch to display" on the same keys. To undo, delete the four "Nudge window" entries in COSMIC's keyboard shortcuts.
 - **Shortcuts** (`com.system76.CosmicSettings.Shortcuts/v1/custom`):
@@ -34,7 +35,7 @@ Personal config for Pop!_OS 24.04 (COSMIC, zsh + oh-my-zsh + p10k).
   | Super+Ctrl+S | Sublime Text |
   | Super+Shift+T | Warp |
   | Super+Ctrl+Left / Right | Move window to the left / right display |
-  | Super+Alt+arrows | Nudge the window 40px |
+  | Super+Alt+arrows | Nudge the window 40px; hold to glide |
 
 - **Panel** (`com.system76.CosmicPanel.Panel/v1`): a 32px bar with square corners, flush with the top of the screen so it wastes no space.
   - Left: apps icon, numbered workspaces, CPU/RAM/temperature (sysinfo applet).
@@ -122,6 +123,7 @@ sudo apt install build-essential pkg-config libwayland-dev wayland-protocols lib
 make -C ~/.local/share/cursor-ring install
 cargo install --locked --path ~/.local/src/cosmic-focus --root ~/.local
 cargo install --locked --path ~/.local/src/cosmic-nudge --root ~/.local   # also: sudo apt install steam-devices
+sudo install -o root -g input -m 2755 ~/.local/bin/cosmic-nudge-held /usr/local/bin/   # hold to glide
 # needs about 5 GB while building; set CARGO_TARGET_DIR to use another drive
 cargo install --locked --path ~/.local/src/cosmic-alttab --root ~/.local
 ```
