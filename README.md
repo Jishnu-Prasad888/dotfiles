@@ -10,6 +10,10 @@ Personal config for Pop!_OS 24.04 (COSMIC, zsh + oh-my-zsh + p10k).
 
 - **Find the pointer**: double-tap Left Ctrl (Right Ctrl is the Compose key) and a ring closes in on the mouse pointer, like on Windows. COSMIC runs `cursor-ring` on each lone Ctrl tap; source in `home/.local/share/cursor-ring`, with colour, size and timing at the top of `cursor-ring.c`.
 - **Focus or launch**: `cosmic-focus <app_id> [command]` raises an app's window, or starts the app if it isn't open. Source in `home/.local/src/cosmic-focus`.
+- **Alt+Tab with previews**: `cosmic-alttab` replaces COSMIC's switcher and shows a live picture of every window, most recently used first. Source and tuning notes in `home/.local/src/cosmic-alttab`.
+  - Alt+Tab or Super+Tab moves forward, with Shift backward; arrow keys, Enter, Esc and the mouse work too.
+  - It starts at login from `home/.config/autostart/cosmic-alttab.desktop`. `com.system76.CosmicSettings.Shortcuts/v1/system_actions` points the shortcuts at it and falls back to COSMIC's switcher if it isn't installed.
+  - Pictures stay in memory only, but they show whatever is open, including while you share your screen.
 - **Shortcuts** (`com.system76.CosmicSettings.Shortcuts/v1/custom`):
 
   | Keys | Action |
@@ -73,6 +77,33 @@ Personal config for Pop!_OS 24.04 (COSMIC, zsh + oh-my-zsh + p10k).
 ./sync.sh && git add -A && git commit -m "sync" && git push
 ```
 
+## Back to default
+
+```sh
+./reset-to-default.sh all        # or: dock, panel, switcher
+```
+
+This puts back COSMIC's own settings for that part and leaves everything else alone. Resetting the panel takes the sysinfo and clip-keep applets off the bar but doesn't uninstall them.
+
+To get the customised version back, run the matching lines from the repo:
+
+```sh
+cd home/.config
+cp -a cosmic/com.system76.CosmicPanel.Dock ~/.config/cosmic/                      # dock
+cp -a cosmic/com.system76.{CosmicPanel.Panel,CosmicPanelButton,CosmicAppletTime,CosmicAppletBattery,CosmicAppletAudio} ~/.config/cosmic/   # panel
+cp -a autostart/cosmic-alttab.desktop ~/.config/autostart/                        # switcher
+cp -a cosmic/com.system76.CosmicSettings.Shortcuts/v1/system_actions ~/.config/cosmic/com.system76.CosmicSettings.Shortcuts/v1/
+```
+
+The switcher also has to be built again (see Restore), then log out and back in.
+
+For the dock and panel as they were before the December 2026 restyle, which wasn't COSMIC's default either:
+
+```sh
+git archive dcca3af home/.config/cosmic/com.system76.CosmicPanel.{Dock,Panel} | tar x --strip-components=1 -C ~
+rm -f ~/.config/cosmic/com.system76.CosmicPanel.{Dock,Panel}/v1/{border_radius_override,border_width,padding_override}
+```
+
 ## Restore
 
 ```sh
@@ -81,10 +112,12 @@ flatpak remote-add --user --if-not-exists cosmic https://apt.pop-os.org/cosmic/c
 grep -vE 'cosmic_utils|cosmic-ext' flatpaks.txt | xargs flatpak install -y flathub
 grep -E 'cosmic_utils|cosmic-ext' flatpaks.txt | xargs flatpak install -y cosmic
 
-# build the two small COSMIC tools (cosmic-focus also needs Rust)
-sudo apt install build-essential pkg-config libwayland-dev wayland-protocols libcairo2-dev
+# build the small COSMIC tools (cosmic-focus and cosmic-alttab also need Rust)
+sudo apt install build-essential pkg-config libwayland-dev wayland-protocols libcairo2-dev libxkbcommon-dev
 make -C ~/.local/share/cursor-ring install
 cargo install --locked --path ~/.local/src/cosmic-focus --root ~/.local
+# needs about 5 GB while building; set CARGO_TARGET_DIR to use another drive
+cargo install --locked --path ~/.local/src/cosmic-alttab --root ~/.local
 ```
 
 Log out and back in afterwards. Some files contain absolute `/home/jishnu` paths, so a different username needs those edited.

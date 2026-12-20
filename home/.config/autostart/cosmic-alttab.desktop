@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Alt+Tab switcher
+Comment=COSMIC window switcher with previews
+Exec=/home/jishnu/.local/bin/cosmic-alttab
+Icon=preferences-system-windows
+Terminal=false
+NoDisplay=true

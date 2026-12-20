@@ -1,0 +1,4 @@
+{
+    WindowSwitcher: "/home/jishnu/.local/bin/cosmic-alttab alt-tab || cosmic-launcher alt-tab",
+    WindowSwitcherPrevious: "/home/jishnu/.local/bin/cosmic-alttab shift-alt-tab || cosmic-launcher shift-alt-tab",
+}
