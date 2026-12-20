@@ -27,7 +27,24 @@ Personal config for Pop!_OS 24.04 (COSMIC, zsh + oh-my-zsh + p10k).
   | Super+Shift+T | Warp |
   | Super+Ctrl+Left / Right | Move window to the left / right display |
 
-- **Panel**: own layout, plus the sysinfo and clip-keep applets (both in `flatpaks.txt`).
+- **Panel** (`com.system76.CosmicPanel.Panel/v1`): a 32px bar with square corners, flush with the top of the screen so it wastes no space.
+  - Left: apps icon, numbered workspaces, CPU/RAM/temperature (sysinfo applet).
+  - Centre: clock with the weekday.
+  - Right: app tray, clipboard history (clip-keep applet), media controls and sound, Bluetooth, network, battery percentage, notifications, power.
+
+  The sysinfo and clip-keep applets are in `flatpaks.txt`; the rest come with COSMIC. The settings behind it, as paths under `home/.config/cosmic`:
+
+  | File | Value | Effect |
+  | --- | --- | --- |
+  | `com.system76.CosmicPanel.Panel/v1/plugins_wings` | list | Applets on the left and right, in order |
+  | `com.system76.CosmicPanel.Panel/v1/opacity` | `0.85` | Solid enough to keep text readable over a bright wallpaper |
+  | `com.system76.CosmicPanel.Panel/v1/anchor_gap`, `margin` | `false`, `0` | No gap around the bar |
+  | `com.system76.CosmicPanel.Panel/v1/border_radius_override` | `Some(0)` | Square corners |
+  | `com.system76.CosmicPanelButton/v1/configs` | `Some(Icon)` | Apps button as an icon instead of text |
+  | `com.system76.CosmicAppletTime/v1/show_weekday` | `true` | Weekday in the clock |
+  | `com.system76.CosmicAppletBattery/v1/show_percentage` | `true` | Battery percentage |
+  | `com.system76.CosmicAppletAudio/v1/show_media_controls_in_top_panel` | `true` | Previous, pause and next icons while a media player is open |
+
 - **Dock** (`com.system76.CosmicPanel.Dock/v1`): a small translucent bar with rounded corners, floating above the bottom edge. It holds the launcher, the app list and minimized windows; Workspaces and App Library are only in the top panel. It hides when a window overlaps it and comes back when the pointer touches the bottom edge. The main settings, one file each:
 
   | File | Value | Effect |
