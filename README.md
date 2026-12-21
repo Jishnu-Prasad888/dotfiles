@@ -37,6 +37,7 @@ Personal config for Pop!_OS 24.04 (COSMIC, zsh + oh-my-zsh + p10k).
   | Super+Shift+T | Warp |
   | Super+Ctrl+Left / Right | Move window to the left / right display |
   | Super+Alt+arrows | Nudge the window 40px; hold to glide |
+  | Super+Shift+M | Minimize the window (Super+M maximizes) |
 
 - **Panel** (`com.system76.CosmicPanel.Panel/v1`): a 32px bar with square corners, flush with the top of the screen so it wastes no space.
   - Left: apps icon, numbered workspaces, CPU/RAM/temperature (sysinfo applet).

@@ -123,4 +123,12 @@
         key: "Down",
         description: Some("Nudge window down"),
     ): Spawn("/home/jishnu/.local/bin/cosmic-nudge down"),
+    (
+        modifiers: [
+            Super,
+            Shift,
+        ],
+        key: "m",
+        description: Some("Minimize window"),
+    ): Minimize,
 }
