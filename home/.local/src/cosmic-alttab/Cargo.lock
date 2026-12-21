@@ -1006,6 +1006,7 @@ dependencies = [
  "anyhow",
  "clap",
  "futures",
+ "libc",
  "libcosmic",
  "memmap2 0.9.12",
  "rustix 1.1.6",

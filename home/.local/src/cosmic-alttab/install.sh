@@ -15,14 +15,18 @@ if [ "${1:-}" = --uninstall ]; then
       echo "Other shortcuts are set in $actions; remove the two cosmic-alttab lines by hand."
     fi
   fi
-  rm -f "$autostart" "$bin"
+  rm -f "$autostart" "$bin" "$bin-held"
   pkill -u "$(id -u)" -f "^$bin" || true
   echo "Removed. COSMIC's own switcher is back."
+  if [ -e /usr/local/bin/cosmic-alttab-held ]; then
+    echo "Also run: sudo rm /usr/local/bin/cosmic-alttab-held"
+  fi
   exit
 fi
 
 cargo build --release --locked
 install -Dm755 "${CARGO_TARGET_DIR:-target}/release/cosmic-alttab" "$bin"
+install -Dm755 "${CARGO_TARGET_DIR:-target}/release/cosmic-alttab-held" "$bin-held"
 
 mkdir -p "$(dirname "$autostart")" "$(dirname "$actions")"
 cat > "$autostart" <<EOF
@@ -53,3 +57,7 @@ fi
 pkill -u "$(id -u)" -f "^$bin" || true
 setsid "$bin" >/dev/null 2>&1 &
 echo "Installed. Try Alt+Tab."
+if ! cmp -s "$bin-held" /usr/local/bin/cosmic-alttab-held; then
+  echo "To keep moving while Tab is held down, also run (see README.md):"
+  echo "    sudo install -o root -g input -m 2755 $bin-held /usr/local/bin/"
+fi

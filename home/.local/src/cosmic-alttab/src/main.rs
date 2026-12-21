@@ -35,7 +35,9 @@ use serde::{Deserialize, Serialize};
 use std::fmt::Display;
 use std::str::FromStr;
 use std::collections::HashMap;
+use std::process::{Child, Stdio};
 use std::sync::LazyLock;
+use std::time::{Duration, Instant};
 
 // Look of the switcher. Colours follow the COSMIC theme.
 const GAP: f32 = 8.0;
@@ -43,6 +45,14 @@ const PAD: f32 = 8.0;
 const OPACITY: f32 = 0.92;
 const PANEL_RADIUS: f32 = 18.0;
 const TILE_RADIUS: f32 = 12.0;
+
+// Holding Tab: how long before it starts to repeat, and the pause between steps.
+const REPEAT_DELAY: Duration = Duration::from_millis(400);
+const REPEAT_EVERY: Duration = Duration::from_millis(130);
+/// If the switcher is not focused this long after opening, its connection to the
+/// display has broken (see `watchdog`).
+const FOCUS_TIMEOUT: Duration = Duration::from_millis(1500);
+const HELD: &str = "/usr/local/bin/cosmic-alttab-held";
 
 static AUTOSIZE_ID: LazyLock<Id> = LazyLock::new(|| Id::new("alttab-autosize"));
 
@@ -93,6 +103,41 @@ struct Win {
     picture: Option<(Picture, f32, f32)>,
 }
 
+/// Tab being held down, for as long as the helper runs. Without the helper installed,
+/// every press is a single step.
+struct Hold {
+    helper: Child,
+    forward: bool,
+    next: Instant,
+}
+
+impl Hold {
+    fn new(forward: bool) -> Option<Self> {
+        let helper = std::process::Command::new(HELD)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .spawn()
+            .ok()?;
+        Some(Self {
+            helper,
+            forward,
+            next: Instant::now() + REPEAT_DELAY,
+        })
+    }
+
+    fn active(&mut self) -> bool {
+        matches!(self.helper.try_wait(), Ok(None))
+    }
+}
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        // It may be setgid, but it still runs as this user, so this is allowed.
+        let _ = self.helper.kill();
+        let _ = self.helper.wait();
+    }
+}
+
 struct App {
     core: Core,
     surface: window::Id,
@@ -102,6 +147,9 @@ struct App {
     /// Order shown, fixed while the switcher is open.
     shown: Vec<Handle>,
     focused: usize,
+    hold: Option<Hold>,
+    /// When the switcher was opened, until it gets the keyboard.
+    opening: Option<Instant>,
     tx: Option<Sender<wayland::Request>>,
     entries: Vec<fde::DesktopEntry>,
     locales: Vec<String>,
@@ -121,6 +169,8 @@ enum Message {
     Confirm,
     AltReleased,
     Cancel,
+    HoldTick,
+    Watchdog,
 }
 
 /// Picture size and tiles per row, so that many windows still fit on screen.
@@ -210,6 +260,7 @@ impl App {
         let (width, height, _) = grid(n);
         self.request(wayland::Request::Watch(self.shown.clone(), (width, height)));
         self.open = true;
+        self.opening = Some(Instant::now());
         cosmic::surface::surface_task(app_layer_shell(
             |_: &App| LiveSettings {
                 padding: None,
@@ -230,7 +281,46 @@ impl App {
         ))
     }
 
+    /// A press of the switcher's own shortcut, which may turn out to be held.
+    fn press(&mut self, forward: bool) -> Task<Message> {
+        let task = self.step(forward);
+        self.hold = if self.open { Hold::new(forward) } else { None };
+        task
+    }
+
+    fn hold_tick(&mut self) -> Task<Message> {
+        let Some(hold) = &mut self.hold else {
+            return Task::none();
+        };
+        if !hold.active() {
+            self.hold = None;
+        } else if Instant::now() >= hold.next {
+            hold.next = Instant::now() + REPEAT_EVERY;
+            let forward = hold.forward;
+            return self.step(forward);
+        }
+        Task::none()
+    }
+
+    /// A message from the display server can break the toolkit's connection to it, and
+    /// the toolkit then only logs errors, so the switcher would answer Alt+Tab but never
+    /// show up again. Start afresh instead; the next Alt+Tab works.
+    fn watchdog(&mut self) {
+        if self.opening.is_some_and(|at| at.elapsed() >= FOCUS_TIMEOUT) {
+            tracing::error!("not focused after opening; restarting");
+            self.hold = None;
+            if let Ok(exe) = std::env::current_exe() {
+                use std::os::unix::process::CommandExt;
+                let err = std::process::Command::new(exe).exec();
+                tracing::error!("restart failed: {err}");
+            }
+            std::process::exit(1);
+        }
+    }
+
     fn close(&mut self) -> Task<Message> {
+        self.hold = None;
+        self.opening = None;
         self.shown.clear();
         self.focused = 0;
         if std::mem::take(&mut self.open) {
@@ -431,6 +521,8 @@ impl cosmic::Application for App {
             windows: Vec::new(),
             shown: Vec::new(),
             focused: 0,
+            hold: None,
+            opening: None,
             tx: None,
             entries: fde::desktop_entries(&locales),
             locales,
@@ -452,6 +544,12 @@ impl cosmic::Application for App {
             Message::Wayland(update) => return self.window_update(update),
             Message::Layer(LayerEvent::Unfocused, id) if id == self.surface => {
                 return self.close();
+            }
+            Message::Layer(LayerEvent::Focused, id) if id == self.surface => {
+                if std::env::var_os("ALTTAB_LOG_FOCUS").is_some() {
+                    eprintln!("focused {:?} after opening", self.opening.map(|at| at.elapsed()));
+                }
+                self.opening = None;
             }
             Message::Layer(..) => {}
             Message::Next if self.open => return self.step(true),
@@ -477,6 +575,8 @@ impl cosmic::Application for App {
                 }
             }
             Message::Cancel => return self.close(),
+            Message::HoldTick => return self.hold_tick(),
+            Message::Watchdog => self.watchdog(),
         }
         Task::none()
     }
@@ -484,8 +584,8 @@ impl cosmic::Application for App {
     fn dbus_activation(&mut self, msg: cosmic::dbus_activation::Message) -> Task<Message> {
         if let Details::ActivateAction { action, .. } = msg.msg {
             return match Command::from_str(&action) {
-                Ok(Command::AltTab) => self.step(true),
-                Ok(Command::ShiftAltTab) => self.step(false),
+                Ok(Command::AltTab) => self.press(true),
+                Ok(Command::ShiftAltTab) => self.press(false),
                 Ok(Command::Close) => self.close(),
                 Err(_) => Task::none(),
             };
@@ -534,8 +634,19 @@ impl cosmic::Application for App {
     }
 
     fn subscription(&self) -> Subscription<Message> {
+        let hold = if self.hold.is_some() {
+            cosmic::iced::time::every(Duration::from_millis(20)).map(|_| Message::HoldTick)
+        } else {
+            Subscription::none()
+        };
+        let watchdog = if self.opening.is_some() {
+            cosmic::iced::time::every(Duration::from_millis(250)).map(|_| Message::Watchdog)
+        } else {
+            Subscription::none()
+        };
         Subscription::batch([
-
+            hold,
+            watchdog,
             wayland::subscription().map(Message::Wayland),
             listen_raw(|event, _, _| match event {
                 Event::PlatformSpecific(PlatformSpecific::Wayland(wl_event::Event::Layer(

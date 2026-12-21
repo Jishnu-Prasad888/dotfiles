@@ -3,12 +3,14 @@ name = "cosmic-alttab"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-only"
+default-run = "cosmic-alttab"
 description = "Alt+Tab switcher with window previews for the COSMIC desktop"
 
 [dependencies]
 anyhow = "1"
 clap = { version = "4.5", features = ["derive"] }
 futures = "0.3"
+libc = "0.2"
 libcosmic = { git = "https://github.com/pop-os/libcosmic/", features = ["autosize", "dbus-config", "desktop", "winit", "multi-window", "wayland", "tokio", "single-instance"] }
 memmap2 = "0.9.10"
 rustix = { version = "1.1", features = ["fs"] }
