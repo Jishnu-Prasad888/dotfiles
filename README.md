@@ -16,6 +16,7 @@ Personal config for Pop!_OS 24.04 (COSMIC, zsh + oh-my-zsh + p10k).
   - It starts at login from `home/.config/autostart/cosmic-alttab.desktop`. `com.system76.CosmicSettings.Shortcuts/v1/system_actions` points the shortcuts at it and falls back to COSMIC's switcher if it isn't installed.
   - Pictures stay in memory only, but they show whatever is open, including while you share your screen.
 - **Nudge windows**: Super+Alt+arrow moves the focused floating window 40px; keep holding the arrow and it glides until you let go. COSMIC has no command for this, so `cosmic-nudge` does a tiny Super+drag with a virtual mouse, which makes the pointer jump to the window. It leaves maximized, fullscreen and screen-filling windows alone. Source in `home/.local/src/cosmic-nudge`.
+  - `cosmic-nudge restore` (Super+Shift+M) un-maximizes the focused window and leaves other windows alone.
   - For another step size, add a number to the shortcut's command, e.g. `cosmic-nudge left 20`.
   - Gliding needs `cosmic-nudge-held` installed once with `sudo` (see Restore), because COSMIC doesn't tell programs when a shortcut key is let go. It is setgid `input` and only checks whether Super, Alt and that arrow are still held. Without it, each press moves one step; `sudo rm /usr/local/bin/cosmic-nudge-held` goes back to that.
   - It needs write access to `/dev/uinput`, which the `steam-devices` package gives the logged-in user.
@@ -37,7 +38,7 @@ Personal config for Pop!_OS 24.04 (COSMIC, zsh + oh-my-zsh + p10k).
   | Super+Shift+T | Warp |
   | Super+Ctrl+Left / Right | Move window to the left / right display |
   | Super+Alt+arrows | Nudge the window 40px; hold to glide |
-  | Super+Shift+M | Minimize the window (Super+M maximizes) |
+  | Super+Shift+M | Restore a maximized window to its earlier size (Super+M maximizes) |
 
 - **Panel** (`com.system76.CosmicPanel.Panel/v1`): a 32px bar with square corners, flush with the top of the screen so it wastes no space.
   - Left: apps icon, numbered workspaces, CPU/RAM/temperature (sysinfo applet).

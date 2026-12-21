@@ -129,6 +129,6 @@
             Shift,
         ],
         key: "m",
-        description: Some("Minimize window"),
-    ): Minimize,
+        description: Some("Restore maximized window"),
+    ): Spawn("/home/jishnu/.local/bin/cosmic-nudge restore"),
 }

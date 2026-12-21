@@ -1,4 +1,5 @@
 //! cosmic-nudge left|right|up|down [pixels]
+//! cosmic-nudge restore
 //!
 //! Moves the focused floating window a small step on COSMIC. The compositor has no
 //! request for that, so a virtual mouse does a tiny Super+drag. The first call starts
@@ -13,6 +14,7 @@ use cosmic_protocols::toplevel_info::v1::client::{
     zcosmic_toplevel_handle_v1::{self, State as WindowState, ZcosmicToplevelHandleV1},
     zcosmic_toplevel_info_v1::ZcosmicToplevelInfoV1,
 };
+use cosmic_protocols::toplevel_management::v1::client::zcosmic_toplevel_manager_v1::ZcosmicToplevelManagerV1;
 use std::error::Error;
 use std::io::{ErrorKind, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -244,7 +246,7 @@ macro_rules! ignore {
         }
     )*};
 }
-ignore!(ZcosmicToplevelInfoV1, ZxdgOutputManagerV1, WlOutput);
+ignore!(ZcosmicToplevelInfoV1, ZxdgOutputManagerV1, WlOutput, ZcosmicToplevelManagerV1);
 
 /// Where to grab a window that spans `start..start + len` on a display `size` long, and
 /// where to drop it, keeping both on the window and away from the screen edges.
@@ -511,17 +513,55 @@ fn send(dx: i32, dy: i32) -> std::io::Result<()> {
     Err(std::io::Error::other("the background process did not start"))
 }
 
+/// Gives the focused window back the size it had before it was maximized. Windows that
+/// are not maximized are left alone, unlike with COSMIC's maximize toggle.
+fn restore() -> Result<(), Box<dyn Error>> {
+    let conn = Connection::connect_to_env()?;
+    let (globals, mut queue) = registry_queue_init::<State>(&conn)?;
+    let qh = queue.handle();
+    let mut state = State {
+        info: globals.bind(&qh, 2..=3, ())?,
+        outputs: globals.bind(&qh, 1..=3, ())?,
+        windows: Vec::new(),
+        displays: Vec::new(),
+    };
+    let manager: ZcosmicToplevelManagerV1 = globals.bind(&qh, 1..=4, ())?;
+    let _list: ExtForeignToplevelListV1 = globals.bind(&qh, 1..=1, ())?;
+    // COSMIC sends window details on its next update, not in reply to the request.
+    let start = Instant::now();
+    queue.roundtrip(&mut state)?;
+    let focused = |state: &State| {
+        let active = WindowState::Activated as u32;
+        state.windows.iter().any(|w| w.states.contains(&active))
+    };
+    while !focused(&state) && start.elapsed() < STALE * 2 {
+        sleep(Duration::from_millis(10));
+        queue.roundtrip(&mut state)?;
+    }
+    let has = |w: &Window, s: WindowState| w.states.contains(&(s as u32));
+    if let Some(window) = state
+        .windows
+        .iter()
+        .find(|w| has(w, WindowState::Activated) && has(w, WindowState::Maximized))
+    {
+        manager.unset_maximized(&window.cosmic);
+        queue.roundtrip(&mut state)?;
+    }
+    Ok(())
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let step = args.get(1).map_or(Some(STEP), |s| s.parse().ok());
     let result = match (args.first().map(String::as_str), step) {
         (Some("--daemon"), _) => daemon(),
+        (Some("restore"), _) => restore(),
         (Some("left"), Some(n)) => send(-n, 0).map_err(Into::into),
         (Some("right"), Some(n)) => send(n, 0).map_err(Into::into),
         (Some("up"), Some(n)) => send(0, -n).map_err(Into::into),
         (Some("down"), Some(n)) => send(0, n).map_err(Into::into),
         _ => {
-            eprintln!("usage: cosmic-nudge left|right|up|down [pixels]");
+            eprintln!("usage: cosmic-nudge left|right|up|down [pixels] | restore");
             std::process::exit(2);
         }
     };
