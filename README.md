@@ -32,6 +32,7 @@ Personal config for Pop!_OS 24.04 (COSMIC, zsh + oh-my-zsh + p10k).
   | Super+Shift+S | Flameshot |
   | Super+E | Home folder |
   | Super+H | Herdr |
+  | Super+K | Google Keep (Brave web app); replaces COSMIC's "focus window above" |
   | Super+O | Obsidian |
   | Super+I | Ink |
   | Super+Ctrl+S | Sublime Text |

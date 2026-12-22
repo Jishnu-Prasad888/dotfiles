@@ -82,6 +82,13 @@
         modifiers: [
             Super,
         ],
+        key: "k",
+        description: Some("Google Keep"),
+    ): Spawn("/home/jishnu/.local/bin/cosmic-focus brave-eilembjdkfgodjkcjnpgpaenohkicgjd-Default /opt/brave.com/brave/brave-browser --profile-directory=Default --app-id=eilembjdkfgodjkcjnpgpaenohkicgjd"),
+    (
+        modifiers: [
+            Super,
+        ],
         key: "o",
         description: Some("Obsidian"),
     ): Spawn("flatpak run md.obsidian.Obsidian"),
