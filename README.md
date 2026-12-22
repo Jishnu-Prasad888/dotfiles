@@ -7,7 +7,6 @@ Personal config for Pop!_OS 24.04 (COSMIC, zsh + oh-my-zsh + p10k).
   - `isometric-render`: realistic isometric 3D pictures, modelled in Blender from Python. Needs `uv`; the first run downloads Blender's Python module.
   - `isometric-diagram`: labelled diagrams of layered systems, as React or SVG.
   - `permission-levels`: roles and access levels as nested rings.
-  - `shipyard`: projects and boards in an Obsidian vault.
 - `home/dconf-dump.ini` — `dconf dump /` (restore with `dconf load / < home/dconf-dump.ini`).
 - `flatpaks.txt` — installed Flatpak apps (install commands under Restore).
 
@@ -142,6 +141,6 @@ Log out and back in afterwards. Some files contain absolute `/home/jishnu` paths
 
 Not in this repo, install or copy separately: wallpapers, fonts, and the apps the shortcuts and launchers open that aren't Flatpaks (Look, Ink, Herdr, Sublime Text, Warp, TaskManagerOG).
 
-The `mail` skill is left out because it holds my resume and email addresses. Skills made by others are installed separately.
+Skills made by others are installed separately. The git config has no email address, so set it after restoring: `git config --global user.email <address>`.
 
 Secrets (`.ssh`, `.git-credentials`, `gh` tokens, shell history) are intentionally not included.

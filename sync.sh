@@ -21,8 +21,8 @@ paths=(
   .config/nvim
   # Claude Code
   .claude/CLAUDE.md .claude/settings.json
-  # my own skills. Not here: installed ones, and mail, which holds my resume and addresses (this repo is public)
-  .claude/skills/{isometric-diagram,isometric-render,permission-levels,shipyard}
+  # my own skills, listed one by one because this repo is public
+  .claude/skills/{isometric-diagram,isometric-render,permission-levels}
   # own scripts and tools (source only; README says how to build them)
   .local/bin/taskmanagerog-root
   .local/share/cursor-ring/{cursor-ring.c,Makefile,wlr-layer-shell-unstable-v1.xml}
@@ -58,6 +58,9 @@ done
 command -v dconf >/dev/null && dconf dump / > "$DEST/dconf-dump.ini" || true
 # installed flatpaks, for reinstall reference
 command -v flatpak >/dev/null && flatpak list --app --columns=application > flatpaks.txt || true
+
+# this repo is public: leave the email address out of the git config
+[ ! -f "$DEST/.gitconfig" ] || sed -i '/^[[:space:]]*email[[:space:]]*=/d' "$DEST/.gitconfig"
 
 find "$DEST" -name __pycache__ -prune -exec rm -rf {} +
 find "$DEST" \( -name '*.bak' -o -name '*.log' -o -name '*.pre-*' \) -delete
