@@ -91,7 +91,7 @@
         ],
         key: "o",
         description: Some("Obsidian"),
-    ): Spawn("flatpak run md.obsidian.Obsidian"),
+    ): Spawn("/home/jishnu/.local/bin/cosmic-focus md.obsidian.Obsidian flatpak run md.obsidian.Obsidian"),
     (
         modifiers: [
             Ctrl,
