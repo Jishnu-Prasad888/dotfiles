@@ -1,0 +1,12 @@
+{
+  "label": "A web app as four stacked layers, from the database at the bottom to the browser at the top",
+  "bracket": { "from": 0, "to": 2, "text": "runs on your server" },
+  "layers": [
+    { "name": "Database", "color": "grey", "what": "Keeps the data.",
+      "options": [{ "name": "Postgres", "color": "teal" }, { "name": "MySQL", "color": "yellow" }, { "name": "SQLite", "color": "coral" }] },
+    { "name": "Cache", "color": "orange", "what": "Answers repeated reads from memory.", "detail": "Optional", "parts": ["sessions", "pages"] },
+    { "name": "API", "color": "green", "what": "Checks and runs each request.", "detail": "HTTP and JSON", "parts": ["auth", "routes", "jobs"] },
+    { "name": "Browser", "color": "paper", "what": "Shows the app.", "detail": "HTML, CSS, JavaScript", "parts": ["pages", "forms"] }
+  ],
+  "flows": [{ "from": 3, "to": 2, "both": true }, { "from": 2, "to": 1, "both": true }, { "from": 1, "to": 0, "both": true }]
+}

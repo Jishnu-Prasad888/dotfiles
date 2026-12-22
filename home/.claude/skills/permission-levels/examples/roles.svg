@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 758 828" width="758" height="828" font-family="ui-sans-serif, system-ui, sans-serif" role="img" aria-label="Who can do what">
+<text x="379" y="44" font-size="28" font-weight="700" text-anchor="middle" fill="#1e1e1e">Who can do what</text>
+<circle cx="379" cy="449" r="358.6" fill="#eebefa" fill-opacity="0.22" stroke="#9c36b5" stroke-width="2.5"><title>admin</title></circle>
+<circle cx="379" cy="449" r="224.2" fill="#a5d8ff" fill-opacity="0.22" stroke="#1971c2" stroke-width="2.5"><title>user</title></circle>
+<circle cx="379" cy="449" r="110.0" fill="#b2f2bb" fill-opacity="0.22" stroke="#2f9e44" stroke-width="2.5"><title>viewer</title></circle>
+<text x="379.0" y="134.4" font-size="22" font-weight="700" fill="#9c36b5" text-anchor="middle">admin</text>
+<text x="379.0" y="159.1" font-size="15" fill="#1e1e1e" text-anchor="middle">manage members</text>
+<text x="379.0" y="179.3" font-size="15" fill="#1e1e1e" text-anchor="middle">delete projects</text>
+<text x="379.0" y="199.6" font-size="15" fill="#1e1e1e" text-anchor="middle">change billing</text>
+<text x="379.0" y="268.8" font-size="22" font-weight="700" fill="#1971c2" text-anchor="middle">user</text>
+<text x="379.0" y="293.5" font-size="15" fill="#1e1e1e" text-anchor="middle">create and edit tasks</text>
+<text x="379.0" y="313.8" font-size="15" fill="#1e1e1e" text-anchor="middle">comment</text>
+<text x="379.0" y="435.9" font-size="22" font-weight="700" fill="#2f9e44" text-anchor="middle">viewer</text>
+<text x="379.0" y="458.6" font-size="15" fill="#1e1e1e" text-anchor="middle">see projects</text>
+<text x="379.0" y="478.8" font-size="15" fill="#1e1e1e" text-anchor="middle">see boards</text>
+</svg>

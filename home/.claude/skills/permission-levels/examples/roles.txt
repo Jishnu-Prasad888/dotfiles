@@ -1,0 +1,4 @@
+title: Who can do what
+viewer: see projects, see boards
+user: create and edit tasks, comment
+admin: manage members, delete projects, change billing

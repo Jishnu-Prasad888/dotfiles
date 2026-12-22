@@ -1,0 +1,51 @@
+/* IsoStack: drawing on the left, one description level with each slab. Selectors double the
+   class so a page's own list and text styles don't leak in. */
+
+.iso-stack {
+  --iso-strong: #0f172a;
+  --iso-text: #414141;
+  --iso-soft: #737373;
+  --iso-line: #616161;
+  --iso-shade: rgb(15 23 42 / 0.08);
+}
+html.dark .iso-stack {
+  --iso-strong: #ffffff;
+  --iso-text: #c1c1c1;
+  --iso-soft: #a1a1a1;
+  --iso-line: #8b8b8b;
+  --iso-shade: rgb(0 0 0 / 0.4);
+}
+.iso-stack.iso-stack :is(text, li, b, span) { font-family: Inter, "Inter Fallback", system-ui, sans-serif; letter-spacing: 0; }
+.iso-stack > svg { display: block; width: 100%; max-width: 420px; height: auto; margin: 0 auto; }
+.iso-box { stroke: rgb(15 23 42 / 0.25); stroke-width: 0.8; stroke-linejoin: round; }
+.iso-box polygon { transition: fill .25s ease-out; }
+.iso-ink { fill: #0f172a; }
+.iso-shadow { fill: var(--iso-shade); }
+.iso-leader { stroke: var(--iso-line); stroke-width: 1; }
+.iso-leader circle { fill: var(--iso-line); stroke: none; }
+.iso-bracket { stroke: var(--iso-line); stroke-width: 1; fill: none; }
+.iso-bracket-text { font-size: 12.5px; font-weight: 600; fill: var(--iso-text); }
+.iso-casing { stroke: #fff; stroke-width: 5; stroke-linejoin: round; fill: #fff; }
+.iso-shaft { stroke: #0f172a; stroke-width: 2; }
+.iso-head { fill: #0f172a; }
+
+.iso-stack.iso-stack ol { display: grid; gap: 14px; margin: 20px 0 0; padding: 0; list-style: none; }
+.iso-stack.iso-stack li { display: grid; margin: 0; }
+.iso-stack.iso-stack li :is(b, span) { font-size: 13px; line-height: 18px; color: var(--iso-text); }
+.iso-stack.iso-stack li b { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--iso-strong); }
+.iso-stack.iso-stack li i { flex: none; width: 10px; height: 10px; border: 1px solid var(--iso-line); border-radius: 2px; }
+.iso-stack.iso-stack li .iso-options { display: flex; flex-wrap: wrap; column-gap: 8px; }
+.iso-stack.iso-stack li .iso-options > span { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
+.iso-stack.iso-stack li .iso-options i { width: 8px; height: 8px; border-radius: 50%; }
+.iso-options svg { width: 13px; height: 13px; }
+.iso-stack.iso-stack li .iso-detail { color: var(--iso-soft); }
+
+@media (min-width: 640px) {
+  .iso-stack { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
+  .iso-stack > svg { max-width: none; }
+  .iso-stack.iso-stack ol { position: relative; display: block; height: 100%; margin: 0; }
+  .iso-stack.iso-stack li { position: absolute; left: 10px; right: 0; transform: translateY(-10px); }
+}
+/* Stacked layout: the descriptions are below the drawing, so leaders would point at nothing. */
+@media (max-width: 639px) { .iso-leader { display: none; } }
+@media (prefers-reduced-motion: reduce) { .iso-box polygon { transition: none; } }
