@@ -19,6 +19,10 @@ paths=(
   .config/warp-terminal/settings.toml .config/warp-terminal/user_preferences.json
   .config/btop/btop.conf .config/btop/themes .config/htop/htoprc
   .config/nvim
+  # Herdr: only what I changed; the app writes the rest itself
+  .config/herdr-app/{settings.json,keys.json,AGENTS.local.md}
+  .config/herdr-app/themes/one-dusk.json
+  .config/herdr-app/mods/agent-inbox/{main.js,mod.json}
   # Claude Code
   .claude/CLAUDE.md .claude/settings.json
   # my own skills, listed one by one because this repo is public

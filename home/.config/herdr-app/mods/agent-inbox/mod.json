@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Agent inbox",
+  "overlay": { "kind": "dialog", "width": 1080, "height": 0.8 },
+  "palette": [
+    { "title": "Agent inbox", "command": "mod.open", "args": { "name": "agent-inbox" }, "group": "Agents", "words": "reply read waiting blocked overview" }
+  ]
+}

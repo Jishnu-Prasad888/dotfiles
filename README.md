@@ -78,6 +78,9 @@ Personal config for Pop!_OS 24.04 (COSMIC, zsh + oh-my-zsh + p10k).
   | `autohide_behavior` | `unhide_delay: 20`, `wait_time: 500` | Milliseconds before it shows and hides; raise `unhide_delay` if it pops up by accident |
 
   Changes apply as soon as a file is saved. cosmic-panel 1.11 reads `border_radius_override` and `padding_override`; the older `border_radius` and `padding` files are leftovers.
+- **Herdr** (`home/.config/herdr-app`): Herdr's own layout with a darker Atom One Dark theme (`one-dusk`), letters for spaces, gaps between panes, and an agent inbox mod.
+  - Ctrl+Shift+A opens the inbox: every agent, most urgent first, with the end of its screen and a line to reply.
+  - Ctrl+Shift+Enter starts Claude Code in a new tab, Ctrl+Alt+H/J/K/L resizes the pane, and Ctrl+Shift+Home/End jumps to the top or bottom of the scrollback.
 - **Themes**: the current one is in `home/.config/cosmic`. Saved ones are in `home/.theme-backups`; switch with `~/.theme-backups/restore-{original,teal,pink,light-pink,soft-dark-pink}.sh`.
   These also bring back the old dock saved with each theme. To get the current dock back, run this from the repo:
 
@@ -136,6 +139,8 @@ sudo install -o root -g input -m 2755 ~/.local/bin/cosmic-nudge-held /usr/local/
 cargo install --locked --path ~/.local/src/cosmic-alttab --root ~/.local
 sudo install -o root -g input -m 2755 ~/.local/bin/cosmic-alttab-held /usr/local/bin/   # hold Tab to keep moving
 ```
+
+With Herdr installed and open, choose its theme once: `herdr-app do app.theme --name one-dusk`.
 
 Log out and back in afterwards. Some files contain absolute `/home/jishnu` paths, so a different username needs those edited.
 
