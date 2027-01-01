@@ -8,6 +8,7 @@ Personal config for Pop!_OS 24.04 (COSMIC, zsh + oh-my-zsh + p10k).
   - `isometric-diagram`: labelled diagrams of layered systems, as React or SVG.
   - `permission-levels`: roles and access levels as nested rings.
 - `home/dconf-dump.ini` — `dconf dump /` (restore with `dconf load / < home/dconf-dump.ini`).
+- `obsidian/keep-file-explorer` — my Obsidian plugin that stops Ctrl+W from closing the file explorer, and brings it back at startup if it is missing (install under Restore).
 - `flatpaks.txt` — installed Flatpak apps (install commands under Restore).
 
 ## What differs from stock COSMIC
@@ -141,6 +142,12 @@ sudo install -o root -g input -m 2755 ~/.local/bin/cosmic-alttab-held /usr/local
 ```
 
 With Herdr installed and open, choose its theme once: `herdr-app do app.theme --name one-dusk`.
+
+To install the Obsidian plugin, copy it into a vault, restart Obsidian and turn on Keep File Explorer under Settings → Community plugins:
+
+```sh
+mkdir -p "<vault>/.obsidian/plugins" && cp -r obsidian/keep-file-explorer "<vault>/.obsidian/plugins/"
+```
 
 Log out and back in afterwards. Some files contain absolute `/home/jishnu` paths, so a different username needs those edited.
 

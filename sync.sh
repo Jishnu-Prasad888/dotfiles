@@ -58,6 +58,16 @@ for p in "${paths[@]}"; do
   fi
 done
 
+# my own Obsidian plugin; the vault is outside $HOME, so it gets its own folder.
+# If the drive isn't mounted, the copy already in the repo stays.
+plugin="${OBSIDIAN_VAULT:-/mnt/NewVolume/obsidian vault/Just-Stuff}/.obsidian/plugins/keep-file-explorer"
+if [ -d "$plugin" ]; then
+  mkdir -p obsidian/keep-file-explorer
+  cp "$plugin"/{main.js,manifest.json} obsidian/keep-file-explorer/
+else
+  echo "skip (missing): $plugin"
+fi
+
 # dconf (GTK/GNOME app settings)
 command -v dconf >/dev/null && dconf dump / > "$DEST/dconf-dump.ini" || true
 # installed flatpaks, for reinstall reference

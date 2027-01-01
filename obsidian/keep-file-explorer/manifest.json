@@ -1,0 +1,9 @@
+{
+  "id": "keep-file-explorer",
+  "name": "Keep File Explorer",
+  "version": "1.0.0",
+  "minAppVersion": "1.5.0",
+  "description": "Stops Ctrl+W from closing the file explorer, and brings it back on load if it is missing.",
+  "author": "local",
+  "isDesktopOnly": true
+}
